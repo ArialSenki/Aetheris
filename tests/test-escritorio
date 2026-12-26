@@ -1,0 +1,149 @@
+#!/usr/bin/python -I
+"""Desktop panel interaction without any access to a running Wayland desktop."""
+from pathlib import Path
+import runpy
+
+probe=runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))["probe"]
+source=r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.modules.background
+import qs.services
+import qs.utils
+
+ShellRoot {
+    id: harness
+    function require(ok,label) { if (!ok) console.error("FALLO",label); }
+    function checkGeometry(desktop) {
+        const tiles=desktop.elements.map(k => pointer.findChild(desktop,"desktopTile-"+k));
+        for (const tile of tiles) {
+            require(tile?.visible && tile.width>0 && tile.height>0, "elemento visible");
+            if (!tile) continue;
+            const p=tile.mapToItem(desktop,0,0);
+            require(p.x>=0 && p.y>=0 && p.x+tile.width<=desktop.width+1 && p.y+tile.height<=desktop.height+1,
+                "límites de " + tile.modelData);
+            for (const other of tiles) if (other && other!==tile) {
+                require(tile.x + tile.width<=other.x || tile.y + tile.height<=other.y ||
+                    other.x+other.width<=tile.x || other.y+other.height<=tile.y, "solapamiento " + tile.modelData);
+            }
+        }
+    }
+
+    FileView { id: saved; printErrors:false }
+    Window {
+        visible: true
+        width: 1920
+        height: 1080
+        TestCase { id: pointer; when:windowShown; name:"Desktop"; function test_case(){} }
+        Rectangle { id: wall; anchors.fill: parent; color: "#161228" }
+        DesktopCanvas {
+            id: desktop
+            screen: Quickshell.screens[0]
+            connector: "eDP-1"
+            anchors.fill: parent
+            wallpaper: wall
+        }
+        DesktopCanvas {
+            id: external
+            screen: Quickshell.screens[0]
+            connector: "HDMI-A-1"
+            width:2560; height:1440
+            wallpaper: wall
+            z:-1
+        }
+        Timer {
+            property int step: 0
+            interval: 270
+            repeat:true; running:true
+            onTriggered: {
+                const context=pointer.findChild(desktop,"desktopContext")
+                const click = k => {
+                    const row=pointer.findChild(desktop,"desktopContext-"+k)
+                    harness.require(row && row.visible,"acción de menú " + k)
+                    if (row) pointer.mouseClick(row,row.width/2,row.height/2,Qt.LeftButton)
+                }
+                if (++step===1) {
+                    harness.require(DesktopSettings.writable,"perfil modificable")
+                    GlobalConfig.background.desktopClock.shadow.enabled=false
+                    GlobalConfig.background.desktopClock.enabled=false
+                    for (const id of DesktopSettings.widgets) DesktopSettings.set("eDP-1",id,true)
+                    DesktopSettings.toggleShortcut("eDP-1","folder","/tmp")
+                    DesktopSettings.toggleShortcut("eDP-1","file","/tmp/Prueba de enlace #1.txt")
+                    DesktopSettings.toggleShortcut("eDP-1","app","prueba")
+                    DesktopSettings.set("HDMI-A-1","calendar",true)
+                    DesktopSettings.set("HDMI-A-1","wallpaper","/tmp/exterior.png")
+                    DesktopSettings.set("eDP-1","wallpaper","/tmp/interior.png")
+                    harness.require(!DesktopSettings.toggleShortcut("eDP-1","file","https://example.com"),"solo accesos locales")
+                    harness.require(!DesktopSettings.toggleShortcut("eDP-1","app","/usr/bin/false"),"sin comandos como aplicaciones")
+                    harness.require(!DesktopSettings.set("eDP-1","wallpaper","./local.jpg"),"rutas absolutas")
+                } else if (step === 2) {
+                    harness.require(desktop.elements.length===7 && external.elements.length===1,"perfiles independientes")
+                    harness.require(external.preferences.wallpaper!==desktop.preferences.wallpaper,"fondos independientes")
+                    pointer.mouseClick(desktop,1850,1010,Qt.RightButton)
+                } else if (step===3) {
+                    harness.checkGeometry(desktop)
+                    harness.checkGeometry(external)
+                    harness.require(context.visible && context.x+context.width<=desktop.width && context.y+context.height<=desktop.height,"menú en esquina")
+                    pointer.mouseClick(desktop,780,300)
+                    harness.require(!desktop.menuOpen,"clic exterior")
+                    pointer.mouseClick(desktop,700,400,Qt.RightButton)
+                } else if (step===4) {
+                    click("edit")
+                    harness.require(desktop.editing && !desktop.menuOpen && !external.editing,"edición por pantalla")
+                } else if (step===5) {
+                    const c=pointer.findChild(desktop,"desktopTile-calendar")
+                    const p=c.mapToItem(desktop,50,45)
+                    pointer.mousePress(desktop,p.x,p.y,Qt.LeftButton)
+                    pointer.mouseMove(desktop,710,240,40,Qt.LeftButton)
+                    pointer.mouseRelease(desktop,710,240,Qt.LeftButton)
+                } else if (step===6) {
+                    const c=pointer.findChild(desktop,"desktopTile-calendar")
+                    const p=c.mapToItem(desktop,50,45)
+                    harness.require(Math.abs(p.x-710)<=2 && Math.abs(p.y-240)<=2,"arrastre con anclaje del puntero")
+                    harness.require(!!desktop.preferences.positions.calendar && !external.preferences.positions.calendar,"posición guardada")
+                    pointer.mouseClick(desktop,700,800)
+                    harness.require(!desktop.editing,"salir de edición")
+                    saved.path=Paths.config + "/desktop.json"
+                    pointer.mouseClick(desktop,640,550,Qt.RightButton)
+                } else if (step===7) {
+                    harness.require(saved.loaded && JSON.parse(saved.text())["eDP-1"].positions.calendar.length===2,"persistencia")
+                    click("clean")
+                    harness.require(desktop.elements.length===0 && external.elements.length===1,"modo limpio local")
+                    Motion.savedProfile="instant"
+                } else if (step===8) {
+                    pointer.mouseClick(desktop,200,120,Qt.RightButton)
+                    harness.require(desktop.menuOpen,"menú en modo limpio")
+                } else if (step===9) {
+                    click("clean")
+                    desktop.anchors.fill=undefined
+                    desktop.width=1280
+                    desktop.height=720
+                } else if (step===10) {
+                    harness.require(desktop.elements.length===7 && !desktop.preferences.clean,"recuperación")
+                    harness.checkGeometry(desktop)
+                    DesktopSettings.resetPositions("eDP-1")
+                    harness.require(!desktop.preferences.positions.calendar,"restablecer posiciones")
+                    DesktopSettings.reset("eDP-1")
+                    harness.require(desktop.elements.length===0 && external.elements.length===1,"preservar otra pantalla")
+                    DesktopSettings.reset("HDMI-A-1")
+                    console.info("OK_DESK")
+                    Qt.quit()
+                }
+            }
+        }
+    }
+}
+'''
+
+def fake(conf):
+    apps=conf.parent/'data/applications'
+    apps.mkdir(parents=True,exist_ok=True)
+    (apps/'prueba.desktop').write_text('[Desktop Entry]\nType=Application\nName=Prueba\nExec=/usr/bin/false\nIcon=application-x-executable\n')
+
+probe(source,"OK_DESK",fake)
+print("Escritorio · dos perfiles, cuatro widgets, clic derecho, arrastre, accesos, persistencia, modo limpio y cambio de resolución correctos.")

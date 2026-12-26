@@ -1,0 +1,154 @@
+#!/usr/bin/python -I
+"""Validación de los espacios libres de la barra. No consulta la sesión."""
+from pathlib import Path
+import tempfile
+import runpy
+
+mod = runpy.run_path(str(Path(__file__).resolve().parents[1]/'mantenimiento/barras.py'))
+free = mod['free_parts']
+top = mod['top_row']
+A = mod['A']
+box = (0,0,1228,27)
+menus = [(0,0,69,27),(69,0,57,27),(126,0,40,27),(166,0,26,27),
+         (192,0,99,27),(291,0,59,27),(1196,0,32,27)]
+assert free(box, menus, 1228)==[(354,1,1192,26)]
+assert free(box, menus+[(515,0,120,27)], 1228)==[(354,1,511,26),(639,1,1192,26)]
+# Thunar leaves the activity indicator to the left of our three buttons.
+assert free(box, menus[:-1]+[(1078,0,32,27)], 1228)==[(354,1,1074,26),(1114,1,1222,26)]
+assert free(box, [(0,0,1228,27)], 1228)==[]
+assert free((0,48,1228,30),[],1228)==[]
+assert free((0,0,1228,809),[],1228)==[]
+assert free(box, [(145,9,0,15)], 1228)==[]
+assert free(box, [(140,7,30,15),(35,1,105,19)], 1228)==[(6,1,31,26),(174,1,1222,26)]
+
+class Item:
+    showing=True
+    def __init__(self,role,rect,kids=()):
+        self.role,self.kids=role,kids
+        self.x,self.y,self.width,self.height=rect
+    def get_role(self):return self.role
+    def get_extents(self,mode):return self
+    def get_child_count(self):return len(self.kids)
+    def get_child_at_index(self,i):return self.kids[i]
+    def get_state_set(self):return self
+    def contains(self,state):return self.showing
+
+def check(w):
+    bar=Item(A.Role.MENU_BAR,(0,0,w,27),[Item(A.Role.MENU,n) for n in menus[:-1]+[(w-32,0,32,27)]])
+    editor=Item(A.Role.TEXT,(0,0,w,700))
+    frame=Item(A.Role.FRAME,(0,0,w,700),[editor,bar])
+    assert top(frame,w)==[(354,1,w-36,26)]
+    bar.showing=False
+    assert top(frame,w)==[]
+    bar.showing=True
+    assert top(frame,w)==[(354,1,w-36,26)]
+for w in (489,768,1228,2240):check(w)
+with tempfile.TemporaryDirectory() as d:
+    p=Path(d)/'ids'
+    p.write_text("aaa 333 840 620\nbbb 333 840 620\nccc 333 712 662\ninvalid\n")
+    req=mod['requested'](p)
+    assert req=={(333,840,620):['aaa','bbb'],(333,712,662):['ccc']}
+    def frame(w=840,h=620):
+        row=Item(A.Role.MENU_BAR,(0,0,w,27),[Item(A.Role.MENU_ITEM,(0,0,180,27))])
+        return Item(A.Role.FRAME,(0,0,w,h),[row])
+    matching=mod['matching_rows']
+    left,right=frame(),frame()
+    assert list(matching(req,333,[left,right]))==['aaa 333 840 620 184 1 834 26','bbb 333 840 620 184 1 834 26']
+    right.kids[0].kids[0].width=220
+    assert list(matching(req,333,[left,right]))==[]
+    assert list(matching(req,333,[left]))==[]
+    assert list(matching(req,333,[frame(712,662)]))==['ccc 333 712 662 184 1 706 26']
+# The native buttons can be grouped directly or beneath the GTK header.
+group=Item(A.Role.GROUPING,(570,0,134,46),[Item(A.Role.PUSH_BUTTON,(x,0,40,46)) for x in (571,617,663)])
+head=Item(A.Role.GROUPING,(0,0,710,47),[Item(A.Role.PANEL,(0,0,698,46),[group])])
+csd=Item(A.Role.FRAME,(0,0,710,316),[head])
+assert top(csd,710)==[(0,0,0,0)]
+shadow=Item(A.Role.FRAME,(0,0,762,368),[Item(A.Role.PANEL,(26,23,710,47),
+            [Item(A.Role.FILLER,(696,23,34,46),[Item(A.Role.PUSH_BUTTON,(696,31,34,30))])])])
+assert list(matching({(11,710,316):['f1']},11,[shadow]))==['f1 11 710 316 0 0 0 0']
+assert list(matching({(11,710,316):['f1']},11,[frame(762,368)]))==[]
+assert top(Item(A.Role.PANEL,(0,0,710,40),[Item(A.Role.PUSH_BUTTON,(x,0,40,40)) for x in (1,43,85)]),710)==[]
+print("Menús, controles superpuestos, barra oculta, editor, cambios de tamaño y ventanas ambiguas correctos.")
+
+# The Wine helper can only supply the gap of one main window. Refuse
+# stale widths, ambiguous windows, partial data and out-of-bounds hit areas.
+with tempfile.TemporaryDirectory() as d:
+    request=Path(d)/'request'
+    gap=Path(d)/'gap'
+    request.write_text('bb 403 1808 1018 mo2\naa 660 800 720\n')
+    organizers={}
+    assert mod['requested'](request,organizers)=={(660,800,720):['aa']}
+    key=(403,1808,1018)
+    assert organizers=={key:['bb']}
+    gap.write_text('1808 988 1586 36')
+    row=mod['organizer_row']
+    assert row(gap,key,['bb'])==['bb 403 1808 1018 988 3 1586 34']
+    assert not row(gap,key,['bb','cc']) and not row(gap,(403,908,1018),['bb'])
+    for invalid in ['','1808 988 1800 36','1808 950 900 36','1808 100 900 300','1808 100 900 36 extra']:
+        gap.write_text(invalid)
+        assert not row(gap,key,['bb'])
+print("MO2 · espacio libre, dimensiones y exclusión de datos obsoletos correctos.")
+
+# A scaled output may receive the physical toolbar coordinates of Wine.
+with tempfile.TemporaryDirectory() as d:
+    request=Path(d)/'request'
+    gap=Path(d)/'gap'
+    request.write_text('bb 403 1440 810 mo2 1250\n')
+    special,scales={},{}
+    assert not mod['requested'](request,special,scales)
+    key=(403,1440,810)
+    assert scales[key]==1250 and special[key]==['bb']
+    gap.write_text('1800 989 1587 45')
+    assert row(gap,key,['bb'],1250)==['bb 403 1440 810 792 3 1269 34']
+    assert not row(gap,key,['bb'],1500)
+    assert not row(gap,key,['bb'])
+    gap.write_text('1440 790 1260 36')
+    assert row(gap,key,['bb'],1250)==['bb 403 1440 810 790 3 1260 34']
+print("MO2 · coordenadas físicas y lógicas a escala fraccionaria correctas.")
+
+# Only simulate compositor callbacks. No instance, sockets or user config.
+import subprocess
+lua=r"""
+local left={x=0,y=0,name="HDMI-A-1",size={width=2560,height=1440}}
+local laptop={x=2560,y=60,name="eDP-1",scale=1.25,size={width=1920,height=1080},
+    reserved={left=48,right=0,top=0,bottom=0}}
+local app={class="steam_app_489830",stable_id="bb",address="0x1",pid=403,monitor=laptop,
+    title="Juego - Mod Organizer 2: Revamped v2.0.0-rc.6 (Perfil*)",visible=true,mapped=true,
+    workspace={visible=true},at={x=2620,y=90},size={x=1440,y=810},floating=true,fullscreen=0,
+    tags={"aetheris-mo2"},xwayland=true}
+local game={class="steam_app_22380",stable_id="aa",address="0x2",monitor=left,active=true,
+    visible=true,workspace={visible=true},at={x=0,y=0},size={x=4096,y=1440},floating=true,fullscreen=2}
+local p,marker,requests={x=3340,y=97}
+hl={
+    get_windows=function()return {game,app}end,
+    get_monitor_at_cursor=function()return laptop end,
+    get_cursor_pos=function()return p end,
+    get_window=function(addr) if addr=="address:0x1" then return app end end,
+    get_layers=function()return {{namespace="aetheris-agarre",mapped=true,x=3286,y=93,w=108,h=10}}end,
+    layer_rule=function()end,on=function()end
+}
+local adjust=dofile(arg[2])
+local function allowed(client) return not client or adjust.eligible(client) end
+local organizer=adjust.organizer
+assert(allowed(app) and organizer(app) and not organizer(game))
+local grips=dofile(arg[1]).setup(allowed,function(s)marker=s end,function(s)requests=s end,nil,nil,organizer,adjust.logicalSize)
+grips.scan()
+assert(marker=="eDP-1 bb 726 33 108 10" and requests=="bb 403 1440 810")
+assert(grips.pointer()==app and grips.hit(app,p))
+assert(grips.edge({x=3400,y=84})==app)
+-- A genuine floating window crossing the seam still occludes the handle.
+game.fullscreen=0
+grips.scan()
+assert(marker=="" and grips.pointer()==game and not grips.hit(app,p))
+game.fullscreen=2
+app.title="Juego - Mod Organizer 2: Revamped v2.0.0-rc.6+aetheris (Perfil*)"
+grips.scan()
+assert(requests=="bb 403 1440 810 mo2 1250" and marker=="")
+grips.received("bb 403 1440 810 792 3 1269 34")
+assert(grips.hit(app,{x=3500,y=106}) and not grips.hit(app,{x=3950,y=106}))
+laptop.scale=1
+grips.scan()
+assert(requests=="bb 403 1440 810 mo2" and not grips.hit(app,{x=3500,y=106}))
+"""
+subprocess.run(["lua","-",str(Path(__file__).resolve().parents[1]/'mantenimiento/agarre.lua'),str(Path(__file__).resolve().parents[1]/'mantenimiento/ajuste.lua')],input=lua,text=True,check=True)
+print("Agarre · MO2 con y sin parche, pantalla secundaria, juegos y superposición real correctos.")

@@ -1,0 +1,167 @@
+#!/usr/bin/python -I
+"""Eventos de puntero sobre los paneles de Aetheris en una copia Qt sin Wayland."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).with_name("test-personalizacion-extra")))
+qml = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.drawers as Drawers
+import qs.modules.bar as Bar
+
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0] }
+    Window {
+        visible: true; width: 1440; height: 900
+        Item {
+            id: scene; anchors.fill: parent
+            Drawers.Interactions {
+                id: edges
+                screen: state.modelData; screenState: state; panels: areas; bar: rail
+                popouts: areas.popouts; borderThickness: Config.border.thickness; fullscreen: false
+                Drawers.Panels {
+                    id: areas; bar: rail; screen: edges.screen; screenState: state
+                    borderThickness: edges.borderThickness
+                    utilities.horizontalStretch: 1
+                }
+                Bar.BarWrapper {
+                    id: rail; screen: edges.screen; screenState: state; popouts: areas.popouts
+                    fullscreen: edges.fullscreen; height: edges.height
+                }
+            }
+        }
+        TestCase { id: qt; name: "Bordes"; when: windowShown; function test_ready() {} }
+        Timer {
+            property int step
+            interval: 220; running: true; repeat: true
+            function move(x,y) {qt.mouseMove(scene,x,y,0)}
+            function check(ok,msg) {
+                if (!ok) {
+                    console.error("ERROR",step,msg, edges.pendingEdge,edges.hoverPanel,edges.mouseX,edges.mouseY)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            onTriggered: {
+                switch (step) {
+                case 0:
+                    Motion.savedProfile="instant"
+                    GlobalConfig.dashboard.showOnHover=true
+                    GlobalConfig.sidebar.showOnHover=true
+                    GlobalConfig.utilities.showOnHover=true
+                    const x=edges.screen.x, y=edges.screen.y
+                    const other={x:x+edges.width,y:y+200,width:1920,height:1080}
+                    check(edges.sharedEdge(1439,300,[other]) && !edges.sharedEdge(1439,5,[other]),"solape de pantallas")
+                    move(720,1)
+                    check(edges.pendingEdge==="dashboard" && !state.dashboard,"sin abrir al rozar")
+                    move(720,650)
+                    break
+                case 1:
+                    check(!state.dashboard && !edges.pendingEdge,"cruce rápido")
+                    move(720,1)
+                    break
+                case 2:
+                    check(state.dashboard && areas.dashboard.visible,"abrir arriba")
+                    move(720,720)
+                    move(720,56)
+                    break
+                case 3:
+                    check(state.dashboard,"regresar sin parpadeos")
+                    move(720,740)
+                    break
+                case 4:
+                    check(!state.dashboard,"salida")
+                    state.dashboard=true
+                    move(730,748)
+                    break
+                case 5:
+                    check(state.dashboard,"mantener atajo")
+                    state.dashboard=false
+                    move(1400,899)
+                    break
+                case 6:
+                    check(state.utilities,"utilidades")
+                    move(1439,5)
+                    break
+                case 7:
+                    check(state.sidebar && !state.utilities,"un solo borde activo")
+                    edges.fullscreen=true
+                    move(720,1)
+                    break
+                case 8:
+                    check(!edges.pendingEdge && !state.dashboard && !state.sidebar,"pantalla completa")
+                    edges.fullscreen=false
+                    move(721,1)
+                    edges.fullscreen=true
+                    break
+                case 9:
+                    check(!state.dashboard && !edges.pendingEdge,"cancelar apertura al entrar al juego")
+                    edges.fullscreen=false
+                    move(722,2)
+                    edges.screenState=null
+                    break
+                case 10:
+                    check(!edges.pendingEdge && !state.dashboard,"cancelar al desconectar")
+                    edges.screenState=state
+                    move(600,680)
+                    move(1439,450)
+                    break
+                case 11:
+                    check(state.osd && areas.osd.hovered,"brillo y sonido")
+                    move(900,620)
+                    break
+                case 12:
+                    check(!state.osd && !areas.osd.hovered,"cerrar indicador")
+                    GlobalConfig.dashboard.showOnHover=false
+                    move(735,1)
+                    break
+                case 13:
+                    check(!state.dashboard,"respetar preferencia")
+                    GlobalConfig.dashboard.showOnHover=true
+                    edges.gameFocused=true
+                    move(741,2)
+                    break
+                case 14:
+                    check(!state.dashboard && !edges.pendingEdge,"juego en ventana")
+                    edges.gameFocused=false
+                    move(750,1)
+                    qt.mousePress(scene,750,1)
+                    break
+                case 15:
+                    check(!state.dashboard && !edges.pendingEdge,"clic en el borde")
+                    qt.mouseRelease(scene,750,1)
+                    move(700,680)
+                    GlobalConfig.bar.persistent=false
+                    GlobalConfig.bar.showOnHover=true
+                    move(1,259)
+                    break
+                case 16:
+                    check(rail.isHovered && rail.shouldBeVisible,"barra oculta")
+                    move(730,621)
+                    break
+                case 17:
+                    check(!rail.isHovered,"cerrar barra")
+                    console.info("PERSONALIZACION_OK")
+                    stop()
+                    QUIT_ACTION
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}'''
+
+def fixture(conf, td, replace):
+    (td/'state/aetheris').mkdir(parents=True)
+    (td/'asdbctl').symlink_to('/usr/bin/false')
+    replace('services/Weather.qml','    function reload(): void {','    function reload(): void { return;')
+    replace('services/Weather.qml','    function fetchWeatherData(): void {','    function fetchWeatherData(): void { return;')
+
+test['probe'](qml, fixture, 'extra-dispositivos-bordes.png',
+    'Bordes · cruces, retorno, atajos, esquinas, pantalla completa y desconexión probados en Qt aislado.')

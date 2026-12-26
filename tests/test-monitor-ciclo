@@ -1,0 +1,174 @@
+#!/usr/bin/python -I
+"""Retira y repone pantalla y estado por separado con paneles abiertos, sin una sesión Wayland."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name("test-personalizacion-extra")))
+qml = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Wayland
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.drawers as Drawers
+import qs.modules.background as Background
+import qs.modules.bar.components as Indicators
+import qs.modules.nexus
+import qs.modules.nexus.common
+
+ShellRoot {
+    id: harness
+    property ShellScreen testScreen: Quickshell.screens[0]
+    property ScreenState current: active
+    ScreenState { id: active; modelData: harness.testScreen }
+    function check(ok, label) { if (!ok) console.error("ERROR", label) }
+    Window {
+        visible: true
+        width: 1260; height: 780
+        Rectangle {
+            TestCase { id: pointer; when:windowShown; name:"ClicExterior"; function test_case(){} }
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Drawers.ContentWindow {
+                id: drawers; anchors.fill: parent
+                screen: harness.testScreen
+                screenState: harness.current
+            }
+            Background.Visualiser { id: bars; screen: harness.testScreen; wallpaper: scene }
+            Indicators.Clock { id: clock; screenState: harness.current }
+            Loader {
+                id: page
+                active: true
+                sourceComponent: PageBase {
+                    title: "Prueba"
+                    nState: NexusState {currentPageIdx: 5; screen: harness.testScreen}
+                    width: 400; height: 300
+                    TextInput { focus: true; text: "Foco" }
+                }
+            }
+        }
+        Timer {
+            property int step
+            readonly property var names: ["dashboard", "launcher", "session", "sidebar", "utilities", "osd"]
+            interval: 180; repeat: true; running: true
+            onTriggered: {
+                const p = drawers.testPanels
+                if (step === 0) {
+                    const d = Brightness.parseDdc("Display 1\n   I2C bus: /dev/i2c-8\n   DRM connector: card1-HDMI-A-1\n\nDisplay 2\n   DRM connector: card0-eDP-1\n\nDisplay 3\n   I2C bus: /dev/i2c-20\n")
+                    harness.check(d.length === 1 && d[0].connector === "HDMI-A-1" && d[0].busNum === "8", "detección incompleta")
+                    const mixed = Brightness.parseDdc("Display 1\n   I2C bus: /dev/i2c-8\nInvalid display\n   DRM connector: card1-HDMI-A-1\nDisplay 2\n   DRM connector: card0-eDP-1\nDisplay 3\n   I2C bus: /dev/i2c-20\n")
+                    harness.check(mixed.length === 0, "bus y conector de monitores distintos")
+                    harness.check(Brightness.getMonitorForScreen(harness.testScreen) !== null, "brillo inicial")
+                    harness.check(Screens.isExcluded(null) && !ShellState.forScreen(null) && !ShellState.componentsFor(null), "pantalla nula")
+                    page.item.contentChild.forceActiveFocus()
+                }
+                const index = Math.floor(step / 3)
+                if (index >= names.length) {
+                    stop()
+                    harness.check(Brightness.getMonitorForScreen(harness.testScreen) !== null, "brillo tras reconectar")
+                    harness.check(drawers.testFocus === WlrKeyboardFocus.None, "foco liberado")
+                    p.popouts.currentName = "activewindow"
+                    p.popouts.hasCurrent = true
+                    p.popouts.keepPreview = true
+                    drawers.interactionWrapper.leaveBar()
+                    harness.check(p.popouts.pinnedPreview && drawers.testBackdrop, "vista previa fijada")
+                    pointer.mouseClick(drawers,1100,100)
+                    harness.check(!p.popouts.hasCurrent && !p.popouts.keepPreview && !drawers.testBackdrop, "soltar vista previa")
+                    const task=pointer.findChild(drawers,"taskIcon-class:ejemplo")
+                    harness.check(!!task,"buscar tarea")
+                    if (task) {
+                        pointer.mouseClick(task,task.width/2,task.height/2,Qt.RightButton)
+                        drawers.interactionWrapper.leaveBar()
+                        harness.check(p.popouts.pinnedPreview && drawers.testBackdrop && p.popouts.task===task,"vista previa tarea")
+                        pointer.mouseClick(drawers,1100,100)
+                        harness.check(!p.popouts.pinnedPreview && !drawers.testBackdrop, "clic exterior tarea")
+                        pointer.mouseClick(task,task.width/2,task.height/2,Qt.RightButton)
+                        harness.check(p.popouts.pinnedPreview && drawers.testBackdrop,"abrir de nuevo")
+                        pointer.keyClick(Qt.Key_Escape)
+                        harness.check(!p.popouts.pinnedPreview && !drawers.testBackdrop,"Esc tarea")
+                        p.popouts.close()
+                    }
+                    p.popouts.currentName = "wirelesspassword"
+                    p.popouts.hasCurrent = true
+                    drawers.interactionWrapper.leaveBar()
+                    harness.check(p.popouts.hasCurrent && drawers.testBackdrop, "conservar contraseña al salir de barra")
+                    p.popouts.close()
+                    harness.check(!drawers.testBackdrop, "liberar al cerrar")
+                    console.info("PERSONALIZACION_OK")
+                    QUIT_ACTION
+                    return
+                }
+                const name = names[index]
+                if (step % 3 === 0) {
+                    Motion.savedProfile = ["natural", "fluid", "instant"][index % 3]
+                    active[name] = true
+                    if (name === "osd") { p.osd.show(); p.osd.hovered = true }
+                    harness.check(p[name].shouldBeActive, "apertura " + name)
+                } else if (step % 3 === 1) {
+                    if (name === "launcher") {
+                        harness.check(drawers.testFocus === WlrKeyboardFocus.Exclusive && drawers.testBackdrop, "teclado de Inicio")
+                        const panel=p.launcher
+                        const pt=panel.mapToItem(drawers,7,panel.height/2)
+                        pointer.mouseClick(drawers,pt.x,pt.y)
+                        harness.check(active.launcher && p.launcher.shouldBeActive, "Inicio conserva el foco")
+                        pointer.mouseClick(drawers,1100,100)
+                        harness.check(!active.launcher && drawers.testFocus===WlrKeyboardFocus.None,"clic exterior")
+                        active.launcher = true
+                    }
+                    page.active = false
+                    if (index % 2 === 0) harness.current = null
+                    harness.testScreen = null
+                    harness.current = null
+                    Brightness.testConnected = false
+                    clock.toggleDashboard()
+                    p.osd.show()
+                    harness.check(!p[name].shouldBeActive && !p[name].visible, "retirada " + name)
+                    harness.check(!clock.canOpen && drawers.bar.disabled && !bars.rendering, "controles sin pantalla")
+                    harness.check(!p.osd.hovered && !p.osd.monitor && Brightness.getMonitorForScreen(null) === null, "sin brillo")
+                    harness.check(drawers.testFocus === WlrKeyboardFocus.None && !drawers.testBackdrop, "soltar foco")
+                    active[name] = false
+                } else {
+                    Brightness.testConnected = true
+                    harness.testScreen = Quickshell.screens[0]
+                    harness.current = active
+                    page.active = true
+                }
+                ++step
+            }
+        }
+    }
+}
+'''
+
+def fixture(conf, td, replace):
+    path=conf/"modules/bar/components/TaskStrip.qml"
+    content=path.read_text()
+    content=content[:content.index("    readonly property var groups:")]+"""    readonly property var groups: collect([{address:"0x23", pid:22, stableId:"124", class:"ejemplo", title:"ejemplo", workspace:{id:1,name:"1"}, monitor:0,mapped:true,hidden:false}], 0,new Map(),"0x23")
+"""+content[content.index("    readonly property var keys:"):]
+    path.write_text(content)
+    # Use one synthetic client with the real bar, hover and dismissal paths. Keep the loaders,
+    # panel transitions, monitor lookups and focus conditions in the test.
+    file = 'modules/drawers/ContentWindow.qml'
+    replace(file, 'StyledWindow {', '''Item {
+    property ShellScreen screen
+    readonly property Item contentItem: root
+    readonly property alias testPanels: panels
+    readonly property bool testBackdrop: backdrop''')
+    replace(file, 'readonly property ScreenState screenState: ShellState.forScreen(screen)', 'required property ScreenState screenState')
+    replace(file, '    name: "drawers"', '')
+    replace(file, '    WlrLayershell.exclusionMode: ExclusionMode.Ignore', '')
+    replace(file, '    WlrLayershell.layer:', '    readonly property int testLayer:')
+    replace(file, '    WlrLayershell.keyboardFocus:', '    readonly property int testFocus:')
+    replace(file, '    mask: hasFullscreen', '    readonly property var testMask: hasFullscreen')
+    for edge in ['top','bottom','left','right']:
+        replace(file, '    anchors.' + edge + ': true', '')
+    replace('services/Brightness.qml', '    id: root', '    id: root\n    property bool testConnected: true')
+    replace('services/Brightness.qml', 'model: Quickshell.screens', 'model: root.testConnected ? Quickshell.screens : []')
+    replace('services/Weather.qml', '    function reload(): void {', '    function reload(): void { return;')
+    replace('services/Weather.qml', '    function fetchWeatherData(): void {', '    function fetchWeatherData(): void { return;')
+    (td/'state/aetheris').mkdir(parents=True, exist_ok=True)
+    (td/'asdbctl').symlink_to('/usr/bin/false')
+
+test['probe'](qml, fixture, 'extra-dispositivos-ciclo.png',
+              'Monitores · retirada y reconexión con seis paneles, foco, barra, clic exterior, Escape, DDC y brillo verificadas fuera de sesión.')

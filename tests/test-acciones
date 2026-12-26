@@ -1,0 +1,218 @@
+#!/usr/bin/python -I
+"""Ensaya el menú con CLI, sesiones, ventanas y portapapeles simulados en una copia temporal."""
+from pathlib import Path
+import runpy, json, shutil
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name('test-barra-extra')))
+source = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.components.controls
+import qs.modules.launcher as Launch
+import qs.modules.launcher.services
+import qs.services
+
+ShellRoot {
+    id: harness
+    ScreenState { id: state; modelData: Quickshell.screens[0]; launcher: true }
+    function check(ok, label) { if (!ok) console.error("FALLO", label); }
+    Window {
+        visible: true
+        width: 720; height: 900
+        Item {
+            anchors.fill: parent
+            Config.screen: "Simulada"
+            Tokens.screen: "Simulada"
+            SearchBar { id: search; text: ">"; width: 480 }
+            Launch.ContentList {
+                id: deck; anchors.top: search.bottom
+                screenState: state; keepHome: false; editing: false
+                search: search; maxWidth: 680; maxHeight: 750
+                content: ({maxWidth:680,implicitHeight:750})
+                panels: ({bar: {implicitWidth: 60}, popouts:{hasCurrent:false}, utilities:{shouldBeActive:false}})
+                destination: ({id:StartTabs.resolve(search.text),text:search.text,rank:0})
+            }
+            Timer {
+                property int step
+                interval: 270; repeat:true; running:true
+                onTriggered: {
+                    const list = deck.currentList;
+                    const check = harness.check;
+                    const cfg = GlobalConfig.launcher;
+                    switch (++step) {
+                    case 1:
+                        for (const [label, command] of [["calc","calc"],["tema","scheme"],["scheme","scheme"],
+                            ["variantes","variant"],["fondos","wallpaper"],["wallpaper","wallpaper"]]) {
+                            check(Actions.supports(command), "soporte " + command);
+                            check(Actions.matches(">"+label)[0]?.command[1] === command, "acceso " + label);
+                        }
+                        check(Actions.matches(">240 Hz").some(a => a.settingsPage === 4), "pantalla");
+                        check(Actions.matches(">atajos")[0]?.settingsPage === 6, "atajos");
+                        check(Actions.matches(">ajustes inicio")[0]?.settingsSubPage === 3, "personalizar Inicio");
+                        check(Actions.matches(">ajustes de pantalla")[0]?.settingsPage === 4, "ajustes directos");
+                        Motion.savedProfile = "instant";
+                        check(Actions.matches(">wifi")[0]?.settingsPage === 1, "red");
+                        check(!Actions.list.some(a => a.dangerous), "peligrosas desactivadas");
+                        check(Actions.singleMode === "dark" && !Actions.list.some(a => a.command[1] === "light"), "modos compatibles");
+                        Actions.matches(">calc")[0].onClicked(list);
+                        check(search.text === ">calc " && state.launcher, "autocompletar");
+                        search.text += "2+3";
+                        break;
+                    case 2:
+                        check(list.displayState === "calc" && list.currentItem.canCopy && Qalculator.rawResult === "5", "calculadora");
+                        search.text = ">calc 6*7";
+                        check(!list.currentItem.canCopy, "no copiar el resultado anterior");
+                        break;
+                    case 3:
+                        list.currentItem.onClicked();
+                        check(Trace.last === "wl-copy -- 42" && !state.launcher, "portapapeles simulado");
+                        state.launcher = true;
+                        Motion.savedProfile = "natural";
+                        search.text = ">scheme ";
+                        break;
+                    case 4:
+                        check(!Schemes.error && Schemes.list.length >= 20, "temas reales");
+                        check(Schemes.query(">scheme Aetheris")[0]?.name === "caelestia", "nombre de la paleta");
+                        check(Schemes.decode('{"bad":{"dark":{"surface":"xyz"}}}').length === 0, "paleta dañada");
+                        search.text = ">scheme gruvbox suave";
+                        break;
+                    case 5:
+                        check(list.currentItem?.modelData.flavour === "soft", "buscar tema suave");
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "aetheris scheme set --notify -n gruvbox -f soft", "aplicar tema");
+                        state.launcher = true;
+                        search.text = ">variant arcoiris";
+                        break;
+                    case 6:
+                        check(M3Variants.list.length === 9 && list.currentItem?.modelData.variant === "rainbow", "variantes");
+                        check(M3Variants.query(">variant fruit salad")[0]?.variant === "fruitsalad", "nombre original");
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "aetheris scheme set --notify -n dynamic -f default -v rainbow", "usar colores del fondo");
+                        state.launcher = true;
+                        Colours.scheme = "dynamic";
+                        cfg.useFuzzy.variants = true;
+                        cfg.useFuzzy.schemes = true;
+                        cfg.useFuzzy.actions = true;
+                        check(M3Variants.query(">variant tonalspot")[0]?.variant === "tonalspot", "variante aproximada");
+                        check(Schemes.query(">scheme gruvbox").some(a=>a.name === "gruvbox"), "tema aproximado");
+                        check(Actions.matches(">ajustes")[0]?.settings, "ajustes aproximados");
+                        search.text = ">variant fiel";
+                        break;
+                    case 7:
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "aetheris scheme set --notify -v fidelity", "mantener tema dinámico");
+                        state.launcher = true;
+                        search.text = ">wallpaper uno";
+                        break;
+                    case 8:
+                        check(list?.count === 1 && list.currentItem?.modelData.relativePath === "uno.png", "filtro de fondo");
+                        search.text = ">wallpaper inexistente";
+                        break;
+                    case 9:
+                        check(!Wallpapers.showPreview && !Colours.showPreview, "cerrar vista previa sin resultados");
+                        search.text = ">wallpaper dos";
+                        break;
+                    case 10:
+                        check(list?.count === 1 && list.currentItem?.modelData.relativePath === "dos.png", "segundo fondo");
+                        list.currentItem.applyWallpaper();
+                        check(Trace.last.includes("wallpaper -f") && !state.launcher, "aplicar fondo");
+                        state.launcher = true;
+                        search.text = ">preferencias";
+                        break;
+                    case 11:
+                        check(!Colours.showPreview && !Wallpapers.showPreview, "descartar colores tardíos");
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "ajustes 5" && !state.launcher, "preferencias");
+                        state.launcher = true;
+                        search.text = ">240 Hz";
+                        break;
+                    case 12:
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "ajustes 4", "abrir pantalla");
+                        state.launcher = true;
+                        search.text = ">inicio";
+                        break;
+                    case 13:
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "ajustes 7.3", "personalización directa");
+                        state.launcher = true;
+                        search.text = ">modo claro";
+                        break;
+                    case 14:
+                        list.currentItem.modelData.onClicked(list);
+                        check(Trace.last === "aetheris scheme set --notify -m light", "modo claro");
+                        state.launcher = true;
+                        cfg.enableDangerousActions = true;
+                        search.text = ">apagar";
+                        break;
+                    case 15:
+                        list.currentItem.modelData.onClicked(list);
+                        check(!!Actions.pendingAction && state.launcher, "confirmar acción");
+                        search.text = ">calc ";
+                        check(!Actions.pendingAction, "cancelar al cambiar de vista");
+                        cfg.enableDangerousActions = false;
+                        cfg.actions.at(0).enabled = false;
+                        check(!Actions.supports("calc") && StartTabs.resolve(">calc 2+3") === "actions", "desactivar calculadora");
+                        cfg.actionPrefix = "!";
+                        check(Actions.matches("!fondos")[0]?.shortcut === "!wallpaper", "prefijo");
+                        cfg.actions.at(12).enabled = false;
+                        check(!Actions.list.some(a => a.settingsPage >= 0), "desactivar ajustes");
+                        console.info("OK_ACCIONES");
+                        Qt.quit();
+                    }
+                }
+            }
+        }
+    }
+}'''
+
+def fixture(conf):
+    tmp = conf.parent
+    state = tmp/'state/aetheris'
+    config = tmp/'config/aetheris'
+    papers = tmp/'fondos'
+    for folder in (state/'wallpaper', config, papers):
+        folder.mkdir(parents=True)
+    for name in ('uno','dos'):
+        shutil.copy(conf/'assets/dino.png',papers/(name+'.png'))
+    (config/'shell.json').write_text(json.dumps({'paths':{'wallpaperDir':str(papers)}}))
+    (state/'wallpaper/path.txt').write_text(str(papers/'uno.png'))
+    palettes={}
+    for path in sorted((test['BASE']/'cli/src/aetheris/data/schemes').glob('*/*/*.txt'),reverse=True):
+        colours=dict(l.split() for l in path.read_text().splitlines() if l)
+        palettes.setdefault(path.parent.parent.name,{})[path.parent.name]=colours
+    (tmp/'palettes').write_text(json.dumps(palettes))
+    (state/'scheme.json').write_text(json.dumps(dict(name="caelestia",flavour="default",mode="dark",
+        variant="tonalspot",colours=palettes['caelestia']['default'])))
+    (tmp/'cli').write_text("""case "$*" in
+    "scheme list -m") echo dark;;
+    "scheme list") /bin/cat "$HOME/palettes";;
+    "wallpaper -p"*) /bin/sleep .28; /bin/cat "$HOME/state/aetheris/scheme.json";;
+    *) exit 1;;
+esac
+""")
+    (conf/'services/Trace.qml').write_text("""pragma Singleton
+import QtQuick
+import Quickshell
+Singleton {
+    property string last
+    function send(args) { last = args.join(" "); return true; }
+    function open(parent, props) { last = "ajustes " + props.initialPage + (props.initialSubPage ? "." + props.initialSubPage : ""); }
+}
+""")
+    for rel in ('modules/launcher/services/Actions.qml','modules/launcher/services/Schemes.qml',
+                'modules/launcher/services/M3Variants.qml','modules/launcher/items/CalcItem.qml',
+                'services/Wallpapers.qml','services/Colours.qml'):
+        p = conf/rel
+        s = p.read_text().replace('Quickshell.execDetached(', 'Trace.send(').replace('SessionManager.exec(', 'Trace.send(')
+        s = s.replace('WindowFactory.create(', 'Trace.open(')
+        s = s.replace('command: ["aetheris",', 'command: ["/bin/sh", Quickshell.env("HOME") + "/cli",')
+        p.write_text(s)
+
+out = test['probe'](source,'OK_ACCIONES',fixture)
+if 'Unable to assign' in out or 'Config.paths accessed' in out:
+    raise SystemExit(out)
+print("OK · Acciones, atajos, filtros, calculadora, fondos, temas, variantes, confirmaciones y preferencias en Qt aislado.")

@@ -1,0 +1,77 @@
+#!/usr/bin/python -I
+"""Recognize a modal, skip main windows, duplicates and stale identities."""
+import json
+import runpy
+from pathlib import Path
+mod=runpy.run_path(str(Path(__file__).resolve().parents[1]/'mantenimiento/dialogos.py'))
+inspect=mod['inspect']
+props='''_NET_WM_PID = 503
+WM_TRANSIENT_FOR: window id # 0x880
+_NET_WM_WINDOW_TYPE = _NET_WM_WINDOW_TYPE_DIALOG
+_NET_WM_NAME = "Ajustes"
+'''
+clients=[dict(pid=503,xwayland=True,mapped=True,stableId='ab',address='0x12',title="Principal"),
+         dict(pid=503,xwayland=True,mapped=True,stableId='ac',address='0x13',title="Ajustes",floating=True,fullscreen=0)]
+calls=[]
+def out(*argv):
+    if argv[1]=='-j': return json.dumps(clients)
+    if argv[1]=='-root': return 'window id # 0x880, 0x881'
+    if argv[1]=='-id': return data if argv[2]=='0x881' else ''
+    assert argv[1]=='eval'
+    calls.append(argv[2])
+inspect.__globals__['output']=out
+for data in [props.replace('503','504'),props.replace('0x880','0x11'),
+             props.replace('DIALOG','NORMAL'),props.replace('Ajustes','Otro')]:
+    inspect('0x13','ac',503)
+data=props
+inspect('0x13','ad',503)
+inspect('0x13','ac',504)
+inspect('0x13");','ac',503)
+clients.append(dict(clients[1],address='0x14'))
+inspect('0x13','ac',503)
+clients.pop()
+assert not calls
+inspect('0x13','ac',503)
+assert calls==['aetheris_dialog("0x13","ac",503)']
+print("Diálogos X11, propietario, estado, identificación única y exclusiones correctos.")
+
+# A Steam app id is insufficient evidence of a game or an organizer window.
+calls.clear()
+clients[0].update({"class":"steam_app_489830","contentType":"none","tags":["game*"],
+                   "title":"Demo – Mod Organizer 2: Revamped v2.0.0-rc.6 (perfil*)"})
+clients[1].update({"class":"steam_app_489830","contentType":"none","tags":["game*"]})
+inspect.__globals__["organizer_process"]=lambda pid: False
+inspect("0x12","ab",503)
+inspect("0x13","ac",503)
+assert not calls
+inspect.__globals__["organizer_process"]=lambda pid: pid==503
+clients[0]["contentType"]="game"
+inspect("0x12","ab",503)
+assert not calls
+clients[0]["contentType"]="none"
+inspect("0x12","ab",503)
+assert calls==['aetheris_mo2("0x12","ab",503,false)']
+data=props.replace('DIALOG','NORMAL')
+inspect("0x13","ac",503)
+assert len(calls)==1
+data+='_NET_WM_STATE = _NET_WM_STATE_MODAL\n'
+inspect("0x13","ac",503)
+assert calls[-1]=='aetheris_mo2("0x13","ac",503,true)'
+calls.clear()
+clients[1]["fullscreen"]=2
+inspect("0x13","ac",503)
+assert not calls
+print("MO2 con clase de Steam, proceso verificado, diálogo de Wine y exclusión de juegos correctos.")
+clients[0].update(title="Mod Organizer 2: Revamped v2.0.0-rc.6+aetheris",fullscreen=2)
+inspect("0x12","ab",503)
+assert calls==['aetheris_mo2("0x12","ab",503,false)']
+calls.clear()
+clients[0]["title"]="ModOrganizer"
+clients[1].update(title="Game settings restored",floating=False,fullscreen=0)
+inspect("0x13","ac",503)
+assert calls==['aetheris_mo2("0x13","ac",503,true)']
+calls.clear()
+inspect.__globals__["organizer_process"]=lambda pid: False
+inspect("0x13","ac",503)
+assert not calls
+print("Aviso de inicio de Wine sin padre reconocido solo en el proceso correcto.")

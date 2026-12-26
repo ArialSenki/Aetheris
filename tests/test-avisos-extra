@@ -1,0 +1,173 @@
+#!/usr/bin/python -I
+"""Comprueba el historial y los lotes de avisos con datos de prueba, sin sesión D-Bus."""
+import json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+os.chdir(Path(__file__).resolve().parents[1])
+plugins = Path(sys.argv[1] if len(sys.argv) > 1 else 'stage/lib/qt6/qml').resolve()
+if not (plugins/'Caelestia/qmldir').is_file():
+    sys.exit('Indica la ruta de los módulos QML de Aetheris.')
+qml = r'''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import Caelestia.State
+import qs.components
+import qs.modules.sidebar as Sidebar
+import qs.modules.notifications as Popup
+import qs.services
+
+ShellRoot {
+    id: harness
+    Timer { interval: 5500; running: true; onTriggered: { console.error("ERROR timeout"); Qt.quit() } }
+    function check(ok, label) { if (!ok) console.error("ERROR", label) }
+    ScreenState { id: state; modelData: null; sidebar: true }
+    Sidebar.Props { id: preferences; expandedNotifs: ["Correo"] }
+    Component { id: sample; NotifData { } }
+    component NativeNotice: QtObject {
+        property bool tracked: true
+        property int dismissCount
+        signal closed
+        function dismiss() {
+            ++dismissCount
+            closed()
+        }
+    }
+    NativeNotice { id: remote }
+    NativeNotice { id: local }
+    NativeNotice { id: expired; tracked: false }
+    Window {
+        visible: true
+        width: 900; height: 760
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Rectangle {
+                x:10; y:10; width:420; height:740; color: Colours.palette.m3surfaceContainerLow
+                Sidebar.NotifDock { id: dock; screenState: state; props: preferences }
+            }
+            Item { id: holder }
+            Loader {
+                id: popup; active: false; x:450; y:30; width:400
+                property var message
+                sourceComponent: Popup.Notification {
+                    modelData: popup.message
+                    implicitWidth: 400
+                }
+            }
+        }
+        Timer {
+            interval: 450; running: true
+            onTriggered: {
+                harness.check(Notifs.loaded && dock.notifCount === 37, "historial")
+                harness.check(dock.sources.length === 2, "filtros por aplicación")
+                dock.filterApp = "Correo"
+                harness.check(dock.notifCount === 2 && dock.shown.every(n => n.appName==="Correo"), "avisos del grupo")
+                dock.confirm.request()
+                harness.check(dock.confirm.offered.length === 2, "borrado limitado al grupo elegido")
+                dock.filterApp = ""
+                harness.check(!dock.confirm.running && dock.notifCount === 37, "cambiar el filtro cancela el borrado")
+                const first = Notifs.list[0]
+                first.notification = remote
+                Notifs.list[1].notification = local
+                Notifs.list[2].notification = expired
+                harness.check(first.notificationId === "1" && first.ageMins > 5, "fecha e identificador")
+                harness.check(!Notifs.popups.length && !Notifs.list.some(n => n.timer.running || n.actions.length), "historial inactivo")
+                dock.confirm.request()
+                harness.check(dock.notifCount === 37, "primer clic")
+                dock.confirm.cancel()
+                dock.confirm.request()
+                first.lock(holder)
+                const n = sample.createObject(harness, { notificationId: "new", appName:"Aetheris", popup:true,
+                    expireTimeout: 20000, summary: "Notificación muy larga para probar la distribución de varias líneas",
+                    body:"En curso\nUna actividad que acaba de empezar", hints: {value:42} })
+                Notifs.list = [n, ...Notifs.list]
+                popup.message = n
+                popup.active = true
+                harness.check(n.timer.running, "caducidad del nuevo aviso")
+                phaseTwo.start()
+            }
+        }
+        Timer {
+            id: phaseTwo
+            interval: 420
+            onTriggered: {
+                harness.check(popup.item.height > 0, "aviso compacto")
+                popup.item.expanded = true
+                dock.confirm.request()
+                phaseThree.start()
+            }
+        }
+        Timer {
+            id: phaseThree
+            interval: 800
+            onTriggered: {
+                harness.check(Notifs.notClosed.length === 1 && Notifs.notClosed[0].notificationId === "new", "conservar el nuevo")
+                harness.check(popup.item.height > 90, "aviso desplegado")
+                const old = Notifs.list.find(n => n.notificationId === "1")
+                harness.check(old?.closed, "retener hasta el final de la animación")
+                // The server can close a notification while its exit animation holds it.
+                remote.closed()
+                old?.unlock(holder)
+                PersistentState.doNotDisturb = true
+                finish.start()
+            }
+        }
+        Timer {
+            id: finish
+            interval: 1450
+            onTriggered: {
+                harness.check(Notifs.list.length === 1, "liberar todos los grupos")
+                harness.check(!Notifs.popups.length, "no molestar")
+                harness.check(remote.dismissCount === 0 && expired.dismissCount === 0 && local.dismissCount === 1,
+                    "no volver a cerrar un aviso destruido")
+                console.info("AVISOS_OK")
+                Qt.quit()
+            }
+        }
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix='aetheris-avisos-') as name:
+    td = Path(name)
+    conf = td/'probe'
+    for folder in ('assets', 'components', 'modules', 'services', 'utils', 'daemons'):
+        shutil.copytree(Path('shell')/folder, conf/folder)
+    def replace(rel, before, after):
+        path = conf/rel
+        src = path.read_text()
+        assert before in src, rel
+        path.write_text(src.replace(before, after, 1))
+    replace('services/NotifData.qml', 'PanelWindow {', 'Rectangle {')
+    replace('services/NotifData.qml', 'property Notification notification', 'property QtObject notification')
+    replace('services/NotifData.qml', 'target: notif.notification', 'target: notif.notification; ignoreUnknownSignals: true')
+    replace('services/NotifData.qml', 'mask: Region {}', '')
+    replace('modules/sidebar/NotifDock.qml', '    id: root', '    id: root\n    readonly property alias confirm: confirmClear')
+    hist = td/'notifs.json'
+    rows = [dict(id=i, time=f'2020-01-01T10:{60-i:02}:00.000Z', summary=f'Mensaje {i}', body='Una línea\nOtra línea', appName='Correo' if i < 3 else 'Aetheris',
+                 actions=[dict(text='Antigua')], popup=True) for i in range(1,38)]
+    hist.write_text(json.dumps(rows+[None, 'incorrecto', {'time': 'error'}]))
+    replace('services/Notifs.qml', '`${Paths.state}/notifs.json`', json.dumps(str(hist)))
+    source = conf/'services/Notifs.qml'
+    text = source.read_text()
+    text = text[:text.index('    NotificationServer {')] + text[text.index('    FileView {'):]
+    source.write_text(text.replace('            if (!GlobalConfig.utilities.toasts.dndChanged)', '            if (true)'))
+    for cmd in ('nmcli', 'hyprctl', 'aetheris', 'ddcutil', 'brightnessctl', 'wpctl'):
+        (td/cmd).symlink_to('/usr/bin/false')
+    (conf/'shell.qml').write_text(qml)
+    runtime = td/'run'
+    runtime.mkdir(mode=0o700)
+    env = dict(PATH=name+':/usr/bin', HOME=name, TMPDIR=name, XDG_RUNTIME_DIR=str(runtime),
+               DBUS_SYSTEM_BUS_ADDRESS='unix:path='+name+'/no-bus', DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/no-bus',
+               XDG_CONFIG_HOME=name+'/config', XDG_CACHE_HOME=name+'/cache', XDG_DATA_HOME=name+'/data',
+               XDG_STATE_HOME=name+'/state', QML_IMPORT_PATH=str(plugins), QML2_IMPORT_PATH=str(plugins),
+               LANG='es_ES.UTF-8', LC_ALL='es_ES.UTF-8', QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+    with (td/'out').open('w+') as log:
+        proc = subprocess.run(['qs','-p',conf/'shell.qml'], env=env, stdout=log,
+                              stderr=subprocess.STDOUT, text=True, timeout=16)
+        log.seek(0)
+        out = log.read()
+    if proc.returncode or 'AVISOS_OK' not in out or re.search('ERROR|TypeError:|ReferenceError:|SyntaxError:|Binding loop|Unable to assign|Cannot assign', out):
+        sys.exit(out[-5000:])
+    stored = json.loads(hist.read_text())
+    assert len(stored)==1 and stored[0]['notificationId']=='new' and 'actions' not in stored
+    print('Avisos · restaurar, cancelar, conservar entradas nuevas, desplegar, cerrar por lotes y guardar verificados.')

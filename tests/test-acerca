@@ -1,0 +1,85 @@
+#!/usr/bin/python -I
+"""Comprueba la entrada real en Acerca de y los cambios de tema en una sesión aislada."""
+from pathlib import Path
+import json, os, runpy
+base=Path(__file__).resolve().parents[1]
+probe=runpy.run_path(str(base/'tests/test-barra-extra'))['probe']
+def setup(conf):
+    p=conf/'modules/nexus/Maintenance.qml'
+    p.write_text(p.read_text().replace('function run(mode, arg) {','function run(mode, arg) { return;'))
+def palette(name,flavour,mode):
+    path=base/'cli/src/aetheris/data/schemes'/name/flavour/(mode+'.txt')
+    return dict(name=name,flavour=flavour,mode=mode,colours=dict(l.split() for l in path.read_text().splitlines() if l.strip()))
+themes=[palette('éter','default','dark'),palette('darkgreen','medium','dark'),palette('éter','default','light')]
+presets=base/'cli/src/aetheris/data/schemes'
+themes.extend(palette(*p.relative_to(presets).with_suffix('').parts) for p in sorted(presets.glob('*/*/*.txt')))
+source="""import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.modules.nexus
+import qs.services
+ShellRoot {
+    Window {
+        visible: true; width: 940; height: 720
+        Pages { id: pages; width: 940; height: parent.height; nState: NexusState {currentPageIdx: 11; screen: Quickshell.screens[0]} }
+        Timer {
+            property int step: 0
+            property var themes: THEMES
+            function findItem(item, name) {
+                if (!item || item.objectName===name) return item
+                for (const child of item.children) {
+                    const result=findItem(child,name)
+                    if (result) return result
+                }
+                return null
+            }
+            function check(result) { if (!result) { console.error("FALLO",step); Qt.quit() } }
+            function theme(i) { Colours.load(JSON.stringify(themes[i]),false) }
+            interval: 450; repeat:true; running:true
+            onTriggered: {
+                const mark=findItem(pages.currentItem,"aboutEmblem")
+                const card=findItem(pages.currentItem,"aboutBanner")
+                switch(step++) {
+                case 0:
+                    check(mark && mark.orbitProgress>0)
+                    theme(0)
+                    break
+                case 1: case 2: case 3: {
+                    const i=step-2
+                    check(card && card.accent.toString().toLowerCase()==="#"+themes[i].colours.primary.toLowerCase())
+                    check(card.gradient.stops[1].color.toString()!==card.baseTone.toString())
+                    CAPTURE
+                    break
+                }
+                case 4: theme(0);break
+                case 6: check(mark.orbitProgress===0); pages.nState.sectionReselected();break
+                case 7: check(mark.orbitProgress>0); pages.nState.currentPageIdx=10; break
+                case 8: pages.nState.currentPageIdx=11;break
+                case 10: check(mark && mark.orbitProgress>0); pages.width=400; break
+                case 11: pages.width=940;break
+                case 12: check(mark.orbitProgress>0); interval=80; theme(3); break
+                default: {
+                    if (step < 14) break
+                    const i=step-11
+                    check(card.accent.toString().toLowerCase()==="#"+themes[i].colours.primary.toLowerCase())
+                    for (const ink of [Colours.palette.m3onSurface, Colours.palette.m3onSurfaceVariant]) {
+                        const text=card.luminance(card.readable(ink))
+                        for (const stop of card.gradient.stops) {
+                            const bg=card.luminance(stop.color)
+                            check((Math.max(text,bg)+0.05)/(Math.min(text,bg)+0.05)>=4.5)
+                        }
+                    }
+                    if (i+1===themes.length) {console.log("ABOUT_OK");Qt.quit()}
+                    else theme(i+1)
+                }
+                }
+            }
+        }
+    }
+}"""
+capture='if (i<2) theme(i+1)'
+if os.getenv('AETHERIS_TEST_CAPTURE'):
+    dest=json.dumps(str(Path(os.environ['AETHERIS_TEST_CAPTURE']).resolve()))
+    capture='card.grabToImage(img=>{img.saveToFile('+dest+'+"/"+i+".png"); if (i<2) theme(i+1)})'
+probe(source.replace('THEMES',json.dumps(themes)).replace('CAPTURE',capture),'ABOUT_OK',setup)
+print("Acerca de · entrada, repetición, regreso, cambio de anchura y contraste de todas las paletas incluidos.")

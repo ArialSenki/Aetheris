@@ -1,0 +1,166 @@
+#!/usr/bin/python -I
+"""Verifica los dos modos de Éter sin acceder a la cuenta ni ejecutar las integraciones."""
+import json
+import re
+import runpy
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
+
+base = Path(__file__).resolve().parents[1]
+src = Path(sys.argv[1]).resolve() if len(sys.argv) > 1 else base / "cli/src"
+schemes = src / "aetheris/data/schemes"
+name = "éter"
+
+
+def load(family, mode):
+    path = schemes / family / "default" / (mode + ".txt")
+    entries = [line.split(" ") for line in path.read_text().splitlines() if line]
+    data = dict(entries)
+    assert len(entries) == len(data), f"Campo repetido en {path}"
+    assert all(re.fullmatch(r"[a-fA-F0-9]{6}", code) for code in data.values()), path
+    return data
+
+
+def luminance(code):
+    channels = [v / 255 for v in bytes.fromhex(code)]
+    linear = [v / 12.92 if v <= .04045 else ((v + .055) / 1.055) ** 2.4 for v in channels]
+    return sum(v * weight for v, weight in zip(linear, (.2126, .7152, .0722)))
+
+
+def contrast(colours, text, surface):
+    lo, hi = sorted((luminance(colours[text]), luminance(colours[surface])))
+    return (hi + .05) / (lo + .05)
+
+
+def validate(colours, mode):
+    assert colours.keys() == load("caelestia", mode).keys()
+    assert colours["primaryPaletteKeyColor"] == "ad83ff" and colours["secondaryPaletteKeyColor"] == "84e3ff"
+    if mode == "dark":
+        assert (colours["primary"], colours["secondary"], colours["surface"]) == ("ad83ff", "84e3ff", "100c24")
+
+    surfaces = ["surfaceContainerLowest", "surfaceContainerLow", "surfaceContainer",
+                "surfaceContainerHigh", "surfaceContainerHighest"]
+    levels = [luminance(colours[key]) for key in surfaces]
+    assert len(set(levels)) == 5 and levels == sorted(levels, reverse=mode == "light")
+    pairs = [("onBackground", "background"), ("inverseOnSurface", "inverseSurface"),
+             ("inversePrimary", "inverseSurface")]
+    for role in ("primary", "secondary", "tertiary", "error", "success"):
+        fg = "on" + role.title()
+        pairs.extend([(fg, role), (fg + "Container", role + "Container")])
+        if role in ("primary", "secondary", "tertiary"):
+            pairs.extend((fg + alias, role + variant) for alias in ("Fixed", "FixedVariant")
+                         for variant in ("Fixed", "FixedDim"))
+    for surface in surfaces + ["surface", "surfaceBright", "surfaceDim"]:
+        pairs.extend((key, surface) for key in ("onSurface", "onSurfaceVariant", "primary", "secondary",
+                                              "tertiary", "error", "success", "klink", "kvisited"))
+        assert contrast(colours, "outline", surface) >= 3, surface
+    pairs.extend((f"term{i}", "surface") for i in range(1, 16))
+    pairs.extend((key, "primary") for key in colours if key.endswith("Selection"))
+    minimum = min((contrast(colours, text, surface), text, surface) for text, surface in pairs)
+    assert minimum[0] >= 4.5, (mode, minimum)
+    print(f"Éter {mode} · {len(colours)} colores, {len(pairs)} parejas, contraste mínimo {minimum[0]:.2f} a 1")
+
+
+samples = {}
+with tempfile.TemporaryDirectory(prefix="aetheris-eter-") as workdir:
+    root = Path(workdir)
+    env = {"PATH":"/usr/bin:/bin", "HOME":workdir, "LANG":"C.UTF-8", "USER":"prueba",
+           "XDG_STATE_HOME":str(root / "state"), "XDG_CONFIG_HOME":str(root / "config"),
+           "XDG_CACHE_HOME":str(root / "cache"), "XDG_RUNTIME_DIR":workdir,
+           "DBUS_SESSION_BUS_ADDRESS":"unix:path=" + workdir + "/none"}
+    state = root / "state/aetheris/scheme.json"
+    # El único posible destino de escritura es la carpeta temporal.
+    program = """import sys
+sys.path.insert(0,sys.argv.pop(1))
+import aetheris
+from aetheris.subcommands import scheme
+scheme.apply_colours = lambda *args: None
+aetheris.main()
+"""
+    def cli(*args):
+        return subprocess.check_output([sys.executable, "-IB", "-c", program, str(src), "scheme", *args],
+                                       env=env, text=True, timeout=12)
+    cli("set", "-n", "caelestia", "-f", "default", "-m", "dark")
+    original = state.read_bytes()
+    for mode in ("dark", "light"):
+        palette = load(name, mode)
+        validate(palette, mode)
+        cli("set", "-n", name, "-f", "default", "-m", mode)
+        assert set(cli("list", "-m").splitlines()) == {"light", "dark"}
+        selected = state.read_bytes()
+        assert json.loads(selected)["colours"] == palette
+        samples[mode] = (selected, cli("list"))
+        assert json.loads(samples[mode][1])[name]["default"] == palette
+        assert state.read_bytes() == selected
+    cli("set", "-n", "caelestia", "-f", "default", "-m", "dark")
+    assert state.read_bytes() == original
+print("Selección, previsualización, cambio de modo y restauración en un perfil temporal correctos.")
+
+# Con un directorio de módulos Qt como segundo argumento, comprobar también
+# el selector real en una copia offscreen y guardar una captura de cada modo.
+if len(sys.argv) > 2:
+    sys.argv[1] = sys.argv[2]
+    probe = runpy.run_path(str(base / "tests/test-barra-extra"))["probe"]
+    qml = """import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.modules.nexus
+import qs.modules.nexus.pages.wallandstyle
+import qs.modules.launcher.services as LS
+import qs.services
+ShellRoot {
+    id: harness
+    Component.onCompleted: LS.Schemes.reload()
+    property NexusState state: NexusState {currentPageIdx: 0; screen: Quickshell.screens[0]}
+    Window {
+        visible: true
+        width: 864; height: 810
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            ColourSelect { id: page; anchors.fill: parent; anchors.margins: 16; nState: harness.state }
+        }
+        Timer {
+            interval: 800
+            running: true
+            onTriggered: {
+                const palette = page.palettes.find(p => p.key === "éter/default")
+                if (page.current !== "éter/default" || palette?.label !== "Éter"
+                        || Colours.currentLight !== EXPECT_LIGHT || palette?.tones?.[0] !== EXPECT_PRIMARY)
+                    console.error("FALLO", page.current, palette?.label, Colours.currentLight)
+                for (const word of ["Éter", "eter"]) {
+                    const hits = LS.Schemes.query(GlobalConfig.launcher.actionPrefix + "scheme " + word)
+                    if (!hits.some(item => item.label === "Éter" && item.selected))
+                        console.error("FALLO Inicio", word, LS.Schemes.list.length)
+                }
+                scene.grabToImage(result => {
+                    if (!result.saveToFile(OUTPUT_FILE)) console.error("FALLO al guardar la captura")
+                    console.info("OK_ETER_QT")
+                    Qt.quit()
+                })
+            }
+        }
+    }
+}"""
+    for mode, (state, listing) in samples.items():
+        def setup(conf):
+            root = conf.parent
+            (root / "state/aetheris").mkdir(parents=True)
+            (root / "state/aetheris/scheme.json").write_bytes(state)
+            (root / "palettes").write_text(listing)
+            for filename in ("modules/nexus/pages/wallandstyle/ColourSelect.qml", "modules/launcher/services/Schemes.qml"):
+                selector = conf / filename
+                selector.write_text(selector.read_text().replace('["aetheris", "scheme", "list"]',
+                    '["/usr/bin/cat", Quickshell.env("HOME") + "/palettes"]'))
+            # El backend software carece de sombreadores de borde.
+            fade = conf / "components/containers/VerticalFadeFlickable.qml"
+            fade.write_text(fade.read_text().replace("layer.enabled: true", "clip: true; layer.enabled: false"))
+
+        destination = base / "tmp" / f"eter-{mode}.png"
+        destination.parent.mkdir(exist_ok=True)
+        probe(qml.replace("EXPECT_LIGHT", json.dumps(mode == "light"))
+              .replace("EXPECT_PRIMARY", json.dumps(json.loads(state)["colours"]["primary"]))
+              .replace("OUTPUT_FILE", json.dumps(str(destination))), "OK_ETER_QT", setup)
+        print(destination)

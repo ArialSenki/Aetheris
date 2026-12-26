@@ -1,0 +1,67 @@
+#!/usr/bin/python -I
+"""Pruebas con IPC simulado. No llama a Hyprland ni a PAM."""
+import json,sys,os,tempfile,subprocess
+from pathlib import Path
+from unittest.mock import patch
+from argparse import Namespace
+r=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(r/'stage/lib/aetheris/python'))
+sys.dont_write_bytecode=True
+from aetheris.subcommands.shell import Command
+c=Command(Namespace())
+def denied(fn):
+    try:fn()
+    except SystemExit as e:
+        if e.code!=1:raise
+    else:raise RuntimeError('La operación debería haberse cancelado.')
+with patch.object(Path,'read_text',return_value='NoNewPrivs: 1\n'):
+    denied(c.check_privileges)
+with patch.object(Path,'read_text',return_value='NoNewPrivs: 0\n'):
+    c.check_privileges()
+with patch.object(subprocess,'run') as command,patch.object(subprocess,'check_output') as ask:
+    ask.return_value='{"locked":true}'
+    denied(c.stop_instances)
+    command.assert_not_called()
+    ask.side_effect=TimeoutError()
+    denied(c.stop_instances)
+    command.assert_not_called()
+    with patch.object(Command,'instance_pids',return_value=[123]):
+        ask.side_effect=['{"locked":false}','true']
+        denied(c.stop_instances)
+        command.assert_not_called()
+        ask.side_effect=['{"locked":false}','false']
+        c.check_unlocked()
+        command.assert_not_called()
+print('OK · rechazo de arranque restringido, bloqueo de Hyprland, bloqueo interno y ausencia de estado.')
+
+# Simulate both VRAM pressure and unavailable telemetry. Never restart a live shell.
+with patch.object(Path,'is_dir',return_value=True), patch.object(Path,'iterdir',return_value=[Path("0000:01:00.0")]), \
+     patch.object(Path,'read_text',return_value='active'), patch.object(subprocess,'check_output') as ask, \
+     patch.object(c,'check_privileges'), patch.object(c,'check_unlocked'), \
+     patch.object(c,'instance_pids',return_value=[1111]) as pids, patch.object(c,'stop_instances') as stop, \
+     patch.object(c,'start_shell') as launch, patch.object(os,'pidfd_open',side_effect=ProcessLookupError()):
+    ask.return_value='224\n'
+    denied(c.restart_shell)
+    stop.assert_not_called()
+    launch.assert_not_called()
+    ask.return_value='2100\n'
+    c.restart_shell()
+    stop.assert_called_once()
+    launch.assert_called_once()
+    ask.side_effect=TimeoutError()
+    c.restart_shell()
+    assert stop.call_count==launch.call_count==2
+    pids.return_value=[]
+    ask.reset_mock()
+    c.restart_shell()
+    ask.assert_not_called()
+    assert launch.call_count==3
+print('OK · recarga protegida con poca VRAM, telemetría ausente y arranque sin barra.')
+with subprocess.Popen([sys.executable,'-I','-c','import time;time.sleep(0.18)']) as child:
+    with patch.object(c,'check_privileges'), patch.object(c,'check_unlocked'), \
+         patch.object(c,'instance_pids',return_value=[child.pid]), patch.object(c,'check_restart_memory'), \
+         patch.object(c,'stop_instances'), patch.object(c,'start_shell',side_effect=lambda: child.poll()) as launch:
+        c.restart_shell()
+        launch.assert_called_once()
+        assert child.poll()==0
+print("OK · espera al proceso de prueba tras la desaparición de su IPC.")

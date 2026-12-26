@@ -1,0 +1,154 @@
+#!/usr/bin/python -I
+"""Comprueba la interfaz sin iniciar el escritorio, crear ventanas ni activar el bloqueo."""
+import argparse, json, os, re, shutil, subprocess as sp, sys, tempfile
+from pathlib import Path
+LABELS = ["Fondo y estilo", "Red", "Bluetooth", "Sonido", "Pantalla", "Inicio",
+          "Atajos de teclado", "Paneles", "Aplicaciones", "Servicios", "Idioma y región",
+          "Acerca de", "Actualizaciones", "Copias de seguridad", "Ventanas"]
+PAGES = ["WallpaperAndStyle", "NetworkPage", "BluetoothPage", "AudioPage", "DisplayPage",
+         "HomePage", "KeysPage", "PanelsPage", "AppsPage", "ServicesPage", "LanguageAndRegion",
+         "AboutPage", "UpdatesPage", "BackupsPage", "WindowsPage"]
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+def static(q):
+    def file(rel):return (q/rel).read_text()
+    def check(rel, *patterns):
+        data = file(rel)
+        for pattern in patterns:
+            require(re.search(pattern, data),f"Revisar {rel} ({pattern})")
+    nexus = "modules/nexus/"
+    check("shell.qml",r"(?m)^import Castellano 1.0",r"sourceComponent:\s*Lock\s*\{",r"Shortcuts\s*\{")
+    check("modules/bar/Bar.qml",r"WindowFactory\.create\(")
+    check("components/misc/CustomShortcut.qml",r'appid:\s*"caelestia"')
+    check(nexus+"WindowFactory.qml",r'property int initialPage:\s*5\b')
+    check(nexus+"NavPane.qml",r'"Ctrl\+F"',r'locations\.accept\(')
+    check("daemons/Shortcuts.qml",r'name:\s*"nexus"',r'target:\s*"nexus"',r'function open\(\):\s*void\s*\{\s*WindowFactory\.create\(')
+    for action,idx in [('display',4),('updates',12),('backups',13)]:
+        check("daemons/Shortcuts.qml",rf'function {action}\(\):\s*void\s*\{{\s*WindowFactory\.create\(null,\s*\{{\s*initialPage:\s*{idx}\b')
+    for idx in [4,1,0,6,12,13]:
+        check(nexus+"pages/HomePage.qml", rf'currentPageIdx\s*=\s*{idx}\b')
+    check(nexus+"pages/DisplayPage.qml",r'Frecuencia de actualización',r'model: root.rates',r'root.previewMode',r'Conservar cambios',r'Revertir ahora',r'"status"',r'"test"',r'"save"',r'"undo"')
+    reg=file(nexus+"PageCompRegistry.qml")
+    found=re.findall(r'\b('+'|'.join(PAGES)+r')\s*\{',reg)
+    require(found==PAGES,f"Orden de los componentes incorrecto {found}")
+    for path in [q/'shell.qml', *[p for folder in ('daemons','modules','services','components','utils') for p in (q/folder).rglob('*.qml')]]:
+        require(not re.search(r'(?m)^(<{7}|>{7}|={7})', path.read_text()),f"Conflicto de integración en {path}")
+    print("Accesos, selección de pantalla y orden de las 15 páginas correctos.")
+def package(q, dirs):
+    # Estas rutas deberían haberse resuelto al generar la distribución local.
+    for path in q.rglob('*.qml'):
+        require('@AETHERIS@' not in path.read_text(),f"Marcador pendiente en {path}")
+    match=re.search(r'^//@ pragma Env QML_IMPORT_PATH=(.*)$',(q/'shell.qml').read_text(),re.M)
+    require(match,'Falta la ruta de importación de módulos en shell.qml.')
+    imports=Path(match[1])
+    require(imports.is_absolute() and imports.resolve() in dirs,'La ruta importada por shell.qml no coincide con los plugins.')
+    prefix=imports.parents[2]
+    for rel,helper in [('shell.qml','comprobar-bloqueo'),('modules/nexus/Maintenance.qml','gestion'),
+                       ('modules/nexus/DisplayState.qml','display.py')]:
+        text=(q/rel).read_text()
+        expected=prefix/'lib/mantenimiento'/helper
+        require(str(expected) in text and expected.is_file(),f'Revisar {rel} y {expected}')
+        if helper=='gestion':
+            require(os.access(expected,os.X_OK),'El controlador de mantenimiento no es ejecutable.')
+    require(os.access(prefix/'bin/aetheris',os.X_OK),'Falta el lanzador de Aetheris.')
+    require((q/'assets/pam.d/passwd').is_file(),'Falta el archivo de autenticación.')
+    print("Rutas absolutas del paquete, plugins y utilidades resueltas.")
+def live():
+    def read(*args):return sp.check_output(['hyprctl',*args],text=True,timeout=5)
+    bind=json.loads(read('-j','binds'))
+    require(any(b['key'].upper()=='I' and b['modmask']==64 and 'global' in b['dispatcher'] for b in bind),'Super+I no está registrado.')
+    require('caelestia:nexus' in read('globalshortcuts'),'Falta el acceso global a Nexus.')
+    profile=Path.home()/'.config/caelestia'
+    data=(profile/'hypr-user.lua').read_text()
+    require('caelestia:nexus' in data, 'Revisar el atajo de acceso en hypr-user.lua.')
+    require('1920x1080@144.06' in data,'Falta la regla persistente de 144 Hz.')
+    require(json.loads((profile/'shell.json').read_text())['general']['language']=='es_ES','El idioma configurado no es es_ES.')
+    panel=next((m for m in json.loads(read('-j','monitors')) if m['name']=='eDP-1'),None)
+    require(panel and (panel['width'],panel['height'])==(1920,1080) and abs(panel['refreshRate']-144.06)<.1,'Comprobar el modo activo de eDP-1.')
+    print('Sesión de solo lectura · Super+I y Nexus registrados, es_ES, eDP-1 a 1920×1080 y',panel['refreshRate'],'Hz.')
+PROBE="""import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.I18n
+import qs.modules.nexus
+ShellRoot {
+    // Solo se compila el árbol del escritorio. Nunca se instancia.
+    property Component inactive: Component { ShellUnderTest {} }
+    Timer {
+        interval: 200; running: true
+        onTriggered: {
+            const result = {
+                order: PageRegistry.order,
+                matches: ["240Hz","wi-fi","COPIAS","micrófono","atajos","resolucion","xyzqqq","alt tab","mosaico"].map(word => PageRegistry.search(word)[0] ?? -1),
+                version: CUtils.version, labels: PageRegistry.pages.map(p => p.label),
+                ready: PageCompRegistry.pageComps.map(c => c.status === Component.Ready),
+                shell: inactive.status === Component.Ready,
+                locale: Tr.supportedLanguages.includes("es_ES") && Tr.tr("Network") === "Red",
+                title: Tr.tr("Nexus — %1").arg("Inicio")
+            }
+            console.info("UI_CHECK_RESULT", JSON.stringify(result))
+            Qt.quit()
+        }
+    }
+}
+"""
+def probe(q, dirs, version):
+    for d in dirs:require(d.is_dir(),f"No existe {d}")
+    for mod in ['Caelestia','Castellano']:
+        require(any((d/mod/'qmldir').is_file() for d in dirs),f"Falta {mod}/qmldir en las rutas de plugins.")
+    with tempfile.TemporaryDirectory(prefix='test-ui-') as name:
+        tmp=Path(name)
+        runtime=tmp/'run'
+        runtime.mkdir(mode=0o700)
+        conf=tmp/'interfaz'
+        conf.mkdir()
+        for folder in ('assets','components','daemons','modules','services','utils'):
+            shutil.copytree(q/folder,conf/folder)
+        shutil.copy2(q/'shell.qml',conf/'ShellUnderTest.qml')
+        (conf/'shell.qml').write_text(PROBE)
+        path=os.pathsep.join(map(str,dirs))
+        wayland=os.path.join(os.environ['XDG_RUNTIME_DIR'],os.environ['WAYLAND_DISPLAY'])
+        # No theme writer or real network scan during component tests.
+        for command in ('aetheris','nmcli'):
+            (tmp/command).symlink_to('/usr/bin/false')
+        env=dict(os.environ, PATH=name+':/usr/bin', HYPRLAND_INSTANCE_SIGNATURE='', HOME=name,TMPDIR=name,XDG_RUNTIME_DIR=str(runtime),WAYLAND_DISPLAY=wayland,
+                 XDG_CONFIG_HOME=name+'/config',XDG_CACHE_HOME=name+'/cache',XDG_DATA_HOME=name+'/data',
+                 XDG_STATE_HOME=name+'/state',QML_IMPORT_PATH=path,QML2_IMPORT_PATH=path,QT_DEBUG_PLUGINS='1',
+                 LANG='es_ES.UTF-8',LC_ALL='es_ES.UTF-8',QT_QPA_PLATFORM='wayland')
+        result=sp.run(['qs','-p',conf/'shell.qml'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=35)
+        out=result.stdout
+        m=re.search(r'UI_CHECK_RESULT\s+(\{.+\})',out)
+        errors=[l for l in out.splitlines() if re.search(r'ERROR|TypeError:|ReferenceError:|SyntaxError:',l)]
+        require(result.returncode==0 and m and not errors,'Fallo al cargar la interfaz\n'+'\n'.join(errors[-20:] or out.splitlines()[-12:]))
+        if Path('/usr/lib/qt6/qml') not in dirs:
+            require('/usr/lib/qt6/qml/Caelestia/' not in out,'Se cargó un módulo de Caelestia del sistema.')
+        data=json.loads(m[1])
+        require(sorted(data['order'])==list(range(len(PAGES))) and data['order'][0]==5,'Orden visual incorrecto')
+        require(data['matches']==[4,1,13,3,6,4,-1,14,14],'Revisar el buscador '+str(data['matches']))
+        require(data['shell'] and data['locale'] and data['labels']==LABELS and data['ready']==[True]*len(PAGES),
+                'Revisar las traducciones o los componentes '+str(data))
+        require(not version or data['version']==version,f"Versión incorrecta {data['version']}")
+        print(f"Quickshell · versión {data['version']} · {data['title']} · {len(PAGES)} componentes y traducciones correctos.")
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('qml',type=Path,help='Directorio del escritorio o ruta a shell.qml')
+    parser.add_argument('plugins',type=Path,nargs='+',help='Raíces de importación que contienen Caelestia/ y Castellano/')
+    parser.add_argument('--packaged',action='store_true',help='Verificar además las rutas finales tras sustituir @AETHERIS@')
+    parser.add_argument('--live',action='store_true',help='Comprobar también la sesión de este portátil en modo de solo lectura')
+    parser.add_argument('--version',help='Versión esperada de la interfaz')
+    args=parser.parse_args()
+    q=args.qml.expanduser().resolve()
+    if q.is_file():
+        require(q.name=='shell.qml','Se espera shell.qml')
+        q=q.parent
+    static(q)
+    dirs=[d.expanduser().resolve() for d in args.plugins]
+    if args.packaged:package(q,dirs)
+    probe(q,dirs,args.version)
+    if args.live:live()
+if __name__=='__main__':
+    try:main()
+    except (ValueError, KeyError, OSError, sp.SubprocessError) as e:
+        sys.exit(f"ERROR · {e}")

@@ -1,0 +1,98 @@
+#!/usr/bin/python -I
+"""Recorre las páginas reales de Ajustes en dos tamaños y prueba cambios rápidos sin escritorios ni red."""
+import os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parents[1])
+plugins = Path(sys.argv[1] if len(sys.argv)>1 else 'stage/lib/qt6/qml').resolve()
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.modules.nexus
+import qs.services
+
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 5; screen: Quickshell.screens[0]}
+    Window {
+        visible: true
+        width: 1260; height: 780
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            NavPane { id: rail; x:16; y:16; width: Math.min(315,scene.width*.30); height:scene.height-32; nState:harness.state }
+            Pages { id: pages; width:scene.width-x-24; height:scene.height-40; x:rail.width+50; y:20; nState:harness.state }
+        }
+        Component.onCompleted: {
+            Maintenance.data={versions:["1.0","1.0","0.57"], history:Array.from({length:500},(_,i)=>({label:"Manual",date:"26/12",version:"1",id:String(i),size:"4 MiB"})),
+                query:{date:"hoy",packages:Array.from({length:1200},(_,i)=>({name:"pkg-"+i,change:"1 → 2"}))}};
+            DisplayState.receive({primary:"",monitors:[{name:"HDMI-A-1",desc:"ASUS",mode:"2560x1440@239.97",
+                modes:["2560x1440@60.00","2560x1440@239.97"],scale:1,rotation:0,pos:"0x0",vrr:0,cap:true,mirror:"none"}]});
+        }
+        Timer {
+            property int step: 0
+            property int lastId
+            property int hits
+            property int retries
+            property bool rapid: false
+            interval: 50; running:true; repeat:true
+            onTriggered: {
+                const state=harness.state;
+                const current=pages.currentItem?.currentItem;
+                if (!current || pages.leaving || current.sectionIndex!==state.currentPageIdx) {
+                    if (++retries>30) { console.error("ERROR",state.currentPageIdx,"no responde"); Qt.quit(); }
+                    return;
+                }
+                retries=0;
+                if (rapid) {
+                    if (state.currentPageIdx!==4 || pages.loadId-lastId>1 || !current.rates?.length)
+                        console.error("ERROR navegación rápida", pages.loadId-lastId);
+                    console.info("RECORRIDO_OK",hits,pages.loadId-lastId);
+                    Qt.quit(); return;
+                }
+                if (current.width<300 || !current.flickable || !current.title || !current.contentChild?.implicitHeight)
+                    console.error("ERROR dimensiones",state.currentPageIdx,current.width,current.title,current.contentChild?.implicitHeight);
+                if (state.currentPageIdx===13 && current.shown.length!==10) console.error("ERROR historial");
+                ++hits;
+                ++step;
+                if (step===15) { scene.Window.window.width=760; scene.Window.window.height=590; }
+                if (step===30) {
+                    rapid=true; lastId=pages.loadId;
+                    for (let i=0;i<80;i++) state.currentPageIdx=i%15;
+                    return;
+                }
+                state.currentPageIdx=PageRegistry.order[step%15];
+            }
+        }
+    }
+}'''
+with tempfile.TemporaryDirectory(prefix='aetheris-recorrido-') as name:
+    td=Path(name)
+    conf=td/'probe'
+    for folder in ('assets','components','modules','services','utils','daemons'):
+        shutil.copytree(Path('shell')/folder,conf/folder)
+    def replace(rel, before, after):
+        path=conf/rel
+        src=path.read_text()
+        assert before in src, rel
+        path.write_text(src.replace(before,after))
+    replace('modules/nexus/Maintenance.qml','function run(mode, arg) {','function run(mode, arg) { return;')
+    replace('modules/nexus/pages/WindowsPage.qml','Component.onCompleted: request(["status"])','Component.onCompleted: loaded=true')
+    replace('services/NotifData.qml','PanelWindow {','Rectangle {')
+    replace('services/NotifData.qml','mask: Region {}','')
+    replace('components/containers/VerticalFadeFlickable.qml','layer.enabled: true','clip: true; layer.enabled: false')
+    for cmd in ('nmcli','aetheris','hyprctl','ddcutil','brightnessctl','wpctl','curl','wget','bluetoothctl'):
+        (td/cmd).symlink_to('/usr/bin/false')
+    (conf/'shell.qml').write_text(qml)
+    runtime=td/'run'
+    runtime.mkdir(mode=0o700)
+    env=dict(PATH=name+':/usr/bin',HOME=name,TMPDIR=name,XDG_RUNTIME_DIR=str(runtime),
+             DBUS_SYSTEM_BUS_ADDRESS='unix:path='+name+'/no-bus', DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/no-bus',
+             XDG_CONFIG_HOME=name+'/config',XDG_CACHE_HOME=name+'/cache',XDG_DATA_HOME=name+'/data',
+             XDG_STATE_HOME=name+'/state', QML_IMPORT_PATH=str(plugins), QML2_IMPORT_PATH=str(plugins),
+             LANG='es_ES.UTF-8', LC_ALL='es_ES.UTF-8', QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+    proc=subprocess.run(['qs','-p',conf/'shell.qml'],env=env,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,timeout=22)
+    # PipeWire is intentionally absent from the private runtime.
+    errors=[line for line in proc.stdout.splitlines() if "Failed to connect pipewire context" not in line and re.search(r'ERROR|TypeError:|ReferenceError:|Binding loop|SyntaxError:|Unable to assign|[Ll]ayout loop|detected recursive',line)]
+    if proc.returncode or 'RECORRIDO_OK 30 1' not in proc.stdout or errors:
+        sys.exit('\n'.join(list(dict.fromkeys(errors))[:30]) or proc.stdout[-1250:])
+print('OK · 15 páginas en 1260 × 780 y 760 × 590, 500 copias y 80 cambios rápidos con una sola carga final.')

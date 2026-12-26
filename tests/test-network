@@ -1,0 +1,132 @@
+#!/usr/bin/python -I
+"""Pruebas QML sin acceso a las redes. Admite rutas opcionales a los plugins QML.
+
+Se reutiliza el entorno temporal de test-ui. Se inyectan solo funciones del
+servicio y del formulario en objetos de prueba. executeCommand guarda peticiones
+en memoria y nunca arranca nmcli. No se instancia el escritorio.
+"""
+from pathlib import Path
+import runpy
+import os, sys
+os.chdir(Path(__file__).resolve().parents[1])
+probe=runpy.run_path('tests/test-ui')['probe']
+g=probe.__globals__
+s=Path('shell/services/Notifs.qml').read_text()
+timer=s[s.index('    function clearSnapshot('):s.index('    function requestSave(')]
+n=Path('shell/services/Nmcli.qml').read_text()
+def seg(a,b): return n[n.index(a):n.index(b,n.index(a)+1)]
+logic=seg('    function connectToNetwork(', '    function securityLabel(') + seg('    function savedSecurityFor(', '    // Reads whether') + seg('    // Auto-connect is independent', '    function disconnect(') + seg('    function detectPasswordRequired(', '    function deduplicateNetworks(')
+form=Path("shell/modules/nexus/pages/network/AddNetworkPage.qml").read_text()
+if 'forgetNetwork(' in form or 'forgetNetwork(' in Path("shell/modules/bar/popouts/WirelessPassword.qml").read_text():
+    raise SystemExit("Cancelar o fallar no debe olvidar redes.")
+cancel=form[form.index("            function onSubPageClosed()"):form.index("            target: root.nState")]
+submit=form[form.index("    function submit()"):form.index("    title: Tr.tr(")].replace("Nmcli.", "backend.")
+if not all(token in g["PROBE"] for token in ("ShellRoot {", "const result = {", "interval: 200;")):
+    raise SystemExit("Actualizar el punto de inserción de test-ui para ejecutar las simulaciones.")
+logic += seg("    function disconnectFromNetwork(", "    function getDeviceDetails") + seg("    function isConnectedState(", "    function isConnectingState(")
+g['PROBE']=g['PROBE'].replace('ShellRoot {','''import qs.modules.bar.popouts as Pop
+import qs.modules.dashboard as Dash
+ShellRoot {
+    Pop.PopoutState {id: holder}
+    property Component tabsCheck: Component { Dash.Tabs { screenState: null; nonAnimWidth: 420; tabs: [] } }
+    property Component btCheck: Component { Pop.Bluetooth { popouts: holder } }
+    property Component netCheck: Component { Pop.Network { popouts: holder } }
+    property Component audioCheck: Component { Pop.AudioPopout { popouts: holder } }
+    property Component passCheck: Component { Pop.WirelessPassword { popouts: holder } }
+    QtObject {id:fake; property var list: []; property int count:0}
+    Timer {id: activationTimeout; interval: 2000}
+    Timer {id: monitorDebounce; interval: 2000}
+    QtObject {
+        id: root
+        property int profileRevision: 0
+        property var pendingConnection: null
+        property var wifiProfiles: []
+        property var active: null
+        property var wirelessInterfaces: []
+        property list<string> savedConnectionSsids: []
+        property string connectionListFields:"TYPE,UUID"
+        property string connectionTypeWireless:"802-11-wireless"
+        property string wirelessSsidField:"802-11-wireless.ssid"
+        property string securityKeyMgmt:"802-11-wireless-security.key-mgmt"
+        property int replies: 0
+        property var cmds: []
+        property var callbacks: []
+        signal connectionFailed(string ssid)
+        function activatePrivate(ssid,password,bssid,hidden,cb) {
+            if(!password || !hidden)console.error("ERROR missing private data")
+            callbacks.push(cb)
+        }
+        function executeCommand(args, cb) {cmds.push(args); callbacks.push(cb)}
+''' + logic + '''
+    }
+''' + timer + '''
+    QtObject {
+        id: form
+        property bool connecting: false
+        property string message
+        property bool dismissed: false
+        property bool secured: true
+        property bool failed: false
+        property var nState: ({closeSubPage:()=>console.error("ERROR late navigation")})
+        property var hiddenToggle: ({checked:true})
+        property var passwordField: ({text:"dummyvalue"})
+        property var ssidField: ({text:"Example"})
+''' + (cancel + submit).replace("root.", "form.").replace("!root ", "!form ").replace("backend.", "root.") + '''
+    }
+    Component.onCompleted: {
+        form.submit()
+        if(form.passwordField.text || root.cmds.some(c=>c.includes("dummyvalue")))console.error("ERROR residual key")
+        form.onSubPageClosed()
+        root.callbacks.shift()({success:true})
+        if(!form.dismissed || form.passwordField.text || root.cmds.some(cmd=>cmd.includes("delete")))console.error("ERROR cancel")
+        root.callbacks.shift()({success:true,output:""})
+        const ap=root.parseNetworkOutput("yes:60:5000: Demo\\\\:1 :00\\\\:FF:WPA2")
+        if(ap.length!==1 || ap[0].ssid!==" Demo:1 " || ap[0].bssid!=="00:FF")console.error("ERROR SSID")
+        fake.list=Array.from({length:13},()=>({closed:false,close:()=>{fake.count++;}}))
+        clearSnapshot(fake.list)
+        fake.list.push({closed:false,close:()=>{fake.count+=1000;}})
+        root.loadSavedConnections(null)
+        root.callbacks.shift()({success:true,output:"802-11-wireless:a\\n802-3-ethernet:b\\n802-11-wireless:c\\n"})
+        root.callbacks.shift()({success:true,output:"802-11-wireless.ssid:Demo:1\\n802-11-wireless-security.key-mgmt:wpa-psk\\n"})
+        root.callbacks.shift()({success:true,output:"802-11-wireless.ssid:demo:1\\n"})
+        if(root.wifiUuid("demo:1")!=="c" || root.wifiUuid("Demo:1")!=="a" || root.savedConnectionSsids.length!==2) console.error("ERROR uuid")
+        root.setAutoconnect("demo:1",false,null)
+        if(root.cmds.pop().join(",")!=="connection,modify,uuid,c,connection.autoconnect,no") console.error("ERROR auto")
+        root.callbacks.pop()
+        root.addHiddenNetwork("Demo","testdata","wpa",true,res=>root.replies++)
+        root.connectToNetwork("Other","","",res=>{if(res.success)console.error("ERROR busy")})
+        if(root.callbacks.length!==1)console.error("ERROR concurrent")
+        const failed=root.callbacks.shift()
+        failed({success:false,error:"Secrets were required"})
+        failed({success:true})
+        if(root.pendingConnection || root.replies!==1 || root.cmds.some(cmd=>cmd.includes("delete")))console.error("ERROR failed attempt")
+        root.connectToNetwork("Open","","",res=>root.replies++)
+        root.finishActivation(root.pendingConnection,{success:false,error:"Timeout"})
+        root.callbacks.shift()({success:true})
+        if(root.pendingConnection || root.replies!==2)console.error("ERROR timeout")
+        root.active={ssid:"Demo:1"}
+        root.wirelessInterfaces=[{device:"wlan0",state:"connected"}]
+        root.disconnectFromNetwork(null)
+        if(root.cmds.pop().join(",")!=="device,disconnect,wlan0")console.error("ERROR disconnect")
+        root.connectToNetwork("Demo:1","","",null)
+        if(root.cmds.pop().join(",")!=="--wait,25,connection,up,uuid,a") console.error("ERROR saved uuid")
+        root.callbacks.pop()({success:false,error:"Timeout"})
+        root.forgetNetwork("Demo:1",null)
+        if(root.cmds.pop().join(",")!=="connection,delete,uuid,a")console.error("ERROR forget")
+        root.wifiProfiles.push({ssid:"Demo:1",uuid:"d"})
+        root.forgetNetwork("Demo:1",null)
+        if(root.cmds.some(cmd=>cmd.includes("delete"))) console.error("ERROR ambiguous")
+    }
+''').replace('interval: 200;', 'interval: 500;').replace('const result = {','''if(fake.count!==13) console.error("ERROR clear",fake.count)
+            holder.currentName="network"
+            holder.passwordNetwork={ssid:"demo",bssid:"00"}
+            holder.currentName="wirelesspassword"
+            if(holder.passwordNetwork?.ssid !== "demo") console.error("ERROR metadata")
+            holder.currentName="network"
+            if(holder.passwordNetwork !== null) console.error("ERROR cleanup")
+            for (const c of [tabsCheck,btCheck,netCheck,audioCheck,passCheck])
+                if(c.status!==Component.Ready) console.error("ERROR component",c.errorString())
+            const result = {''')
+dirs = [Path(p).resolve() for p in (sys.argv[1:] or ["stage/lib/qt6/qml"])]
+probe(Path("shell").resolve(), dirs, None)
+print("Simulaciones QML correctas · redes, cancelación, tiempos de espera y notificaciones.")

@@ -1,0 +1,39 @@
+#!/usr/bin/python -I
+"""Comprueba el diagnóstico contra respuestas simuladas, sin iniciar un escritorio."""
+import json, tempfile, os, runpy, subprocess
+from unittest.mock import patch
+from pathlib import Path
+src=Path(__file__).resolve().parents[1]
+with tempfile.TemporaryDirectory() as folder:
+    home=Path(folder)
+    os.environ['HOME']=str(home)
+    tool=src/'mantenimiento/estado-sesion'
+    scope=runpy.run_path(str(tool))
+    entry=scope['main']
+    g=entry.__globals__
+    root=home/'opt'
+    g['root']=root
+    os.environ['AETHERIS_SESSION']=str(root)
+    for f in (home/'.local/state/aetheris/wallpaper/current',g['q']/'assets/pam.d/passwd',root/'share/aetheris/shell/assets/pam.d/passwd'):
+        f.parent.mkdir(parents=True,exist_ok=True)
+        f.write_text('fixture')
+    def fake(*args):
+        if 'list' in args:return json.dumps([dict(pid=os.getpid(),config_path=str(g['q']/'shell.qml'))])
+        if 'ipc' in args:return 'false'
+        if 'systemctl' in args:return 'active'
+        if 'wpctl' in args:return 'Volume: 0.3'
+        if 'hyprctl' in args:return '[]'
+        raise ValueError(args)
+    g['run']=fake
+    real=Path.read_text
+    def read(f,*args,**kw):
+        if f.name=='maps':return 'r-xp 00 '+str(root/'lib/qt6/qml/libcaelestia-state.so')
+        if f.name=='status':return 'NoNewPrivs: 0'
+        return real(f,*args,**kw)
+    with patch.object(Path,'read_text',read):
+        entry()
+    with patch.object(Path,'read_text',return_value='NoNewPrivs: 1'):
+        try:entry()
+        except RuntimeError as err:assert 'PAM' in str(err)
+        else:raise AssertionError('Restricción no detectada')
+print('OK · estado de sesión simulado con y sin restricciones.')

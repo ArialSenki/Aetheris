@@ -1,0 +1,202 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+work="$(mktemp -d)"
+export HOME="$work"
+trap 'rm -rf -- "$work"' EXIT
+mkdir -p "$HOME/.config/aetheris"
+lua - <<'LUA'
+local external={name="HDMI-A-1",x=-2560,y=0,size={width=2560,height=1440},active_workspace={id=1},
+    reserved={left=60,right=10,top=10,bottom=10}}
+local laptop={name="eDP-1",x=0,y=50,size={width=3840,height=2160},scale=2,
+    active_workspace={id=2},reserved=external.reserved}
+local windows,events,actions,mode,serial={},{},0,"2",0
+local timer
+local function settle()
+    for _=1,2 do if timer and timer.enabled then timer.callback() end end
+end
+hl={
+    timer=function(cb)
+        timer={enabled=true,callback=cb,set_enabled=function(self,value)self.enabled=value end}
+        return timer
+    end,
+    get_config=function(k)return k=="general.border_size" and 1 or 5 end,
+    get_monitors=function()return {external,laptop}end,
+    get_windows=function()return windows end,
+    get_window=function(key)
+        for _,w in ipairs(windows)do if key=="address:"..w.address then return w end end
+    end,
+    on=function(name,cb)events[name]=cb end,
+    dsp={window={
+        float=function(args)args.window.floating=true;return args end,
+        fullscreen=function(args)
+            assert(args.mode=="maximized" and args.action=="set")
+            args.window.fullscreen=1
+            return args
+        end,
+        fullscreen_state=function(args)args.window.fullscreen=args.internal;return args end,
+        move=function(args)
+        assert(args.follow==false and args.monitor and not args.workspace)
+        return args
+    end}},
+    dispatch=function(args)
+        if not args.monitor then return end
+        actions=actions+1
+        args.window.monitor=args.monitor==laptop.name and laptop or external
+        args.window.workspace={visible=true}
+        events["window.active"](args.window)
+    end,
+}
+local adjustment=dofile("mantenimiento/ajuste.lua")
+local function detach(w,x,y,width,height)
+    actions=actions+1
+    w.floating=true
+    w.at,w.size={x=x,y=y},{x=width,y=height}
+    return true
+end
+local function mainTitle(w)return w.title:match("Mod Organizer 2: Revamped v%d")end
+local function setup()
+    return dofile("mantenimiento/organizador.lua").setup(adjustment,detach,function()return mode end,mainTitle)
+end
+local function client(game,title,pid)
+    serial=serial+1
+    local v={title=title or "Privado - Mod Organizer 2: Revamped v2.0.0-rc.6+aetheris (perfil)",
+        class="steam_app_"..game,pid=pid or serial,xwayland=true,stable_id=tostring(serial),
+        address="0x"..serial,mapped=true,visible=true,workspace={visible=true},monitor=external,
+        size={x=920,y=610},at={x=-2150,y=271},fullscreen=0}
+    windows[#windows+1]=v
+    return v
+end
+local function geometry(v,x,y,width,height)
+    local a=adjustment.area(v.monitor)
+    assert(v.at.x==a.x+x and v.at.y==a.y+y and v.size.x==width and v.size.y==height)
+end
+local function path(id)return os.getenv("HOME").."/.config/aetheris/mo2-"..id..".geom"end
+local function contents(id)
+    local f=assert(io.open(path(id)))
+    local s=f:read("a")
+    f:close()
+    return s
+end
+local mo=setup()
+local a=client(489830)
+assert(mo.place(a,false,false) and a.floating and a.monitor==laptop)
+geometry(a,194,94,1450,860)
+a.fullscreen=2
+a.size={x=1920,y=1080}
+a.monitor=external
+settle()
+assert(not timer.enabled and a.monitor==laptop and a.fullscreen==1)
+geometry(a,194,94,1450,860)
+local area=adjustment.area(laptop)
+a.fullscreen=0
+detach(a,area.x-21,area.y+24,943,1000)
+events["window.active"](a)
+assert(contents(489830)=="0 24 922 1000\n")
+detach(a,area.x+25,area.y+60,1010,680)
+events["window.active"](a)
+assert(contents(489830)=="25 60 1010 680\n")
+assert(not mo.place(a,false,false))
+geometry(a,25,60,1010,680)
+local b=client(22380)
+assert(mo.place(b,false,false))
+geometry(b,194,94,1450,860)
+mo.cancel()
+assert(not timer.enabled)
+b.fullscreen=0
+detach(b,area.x+135,area.y+45,1200,850)
+settle()
+events["config.unload"]()
+assert(contents(22380)=="135 45 1200 850\n")
+assert(contents(489830)=="25 60 1010 680\n")
+mo=setup()
+local before=actions
+assert(not mo.place(a,false,true) and not mo.place(b,false,true) and actions==before)
+for _,preset in ipairs({"0","1","2"}) do
+    mode=preset
+    local w=client(489830)
+    w.floating=true
+    w.fullscreen=2
+    assert(mo.place(w,false,false) and w.monitor==laptop)
+    assert(w.fullscreen==1)
+    geometry(w,25,60,1010,680)
+    events["window.close"](w)
+end
+local popup=client(489830,"Ajustes",a.pid)
+popup.floating=true
+popup.size={x=360,y=230}
+assert(mo.place(popup,true,false) and popup.monitor==laptop)
+geometry(popup,350,285,360,230)
+assert(popup.fullscreen==0 and a.fullscreen==0)
+-- Native Qt/Wine centering has a small asymmetric frame inset.
+for _,dx in ipairs({-10,1,12,-13}) do
+    local modal=client(489830,"Ajustes",a.pid)
+    modal.monitor=laptop
+    detach(modal,area.x+350+dx,area.y+286,360,230)
+    before=actions
+    assert(mo.place(modal,true,false))
+    if math.abs(dx)<=12 then
+        assert(actions==before)
+        geometry(modal,350+dx,286,360,230)
+    else
+        assert(actions==before+1)
+        geometry(modal,350,285,360,230)
+    end
+end
+local clipped=client(489830,"Ejecutables",a.pid)
+clipped.monitor=laptop
+detach(clipped,area.x-1,area.y,area.w,area.h)
+assert(mo.place(clipped,true,false))
+geometry(clipped,0,0,area.w,area.h)
+detach(a,area.x,area.y,943,area.h)
+events["window.active"](a)
+assert(contents(489830)=="25 60 1010 680\n")
+laptop.reserved={left=0,right=0,top=0,bottom=0}
+events["window.active"](a)
+assert(contents(489830)=="25 60 1010 680\n")
+laptop.reserved=external.reserved
+local splash=client(22380,"Game settings restored")
+assert(mo.place(splash,true,false) and splash.monitor==laptop)
+geometry(splash,529,314,780,420)
+local plain=client(22380,"Mod Organizer 2: Revamped v2.0.0")
+local child=client(22380,"Ajustes",plain.pid)
+assert(mo.place(child,true,false) and child.monitor==external)
+assert(child.at.x==plain.at.x+70 and child.at.y==plain.at.y+95)
+before=actions
+local existing=client(22380,"Ajustes",plain.pid)
+assert(not mo.place(existing,true,true) and not mo.place(existing,true,false) and actions==before)
+local game=client(22380)
+game.content_type="game"
+assert(not mo.place(game,false,false) and actions==before)
+laptop.enabled=false
+local fallback=client(22380)
+assert(mo.place(fallback,false,false) and fallback.monitor==external)
+geometry(fallback,135,45,1200,850)
+laptop.enabled=true
+local f=assert(io.open(path(489830),"w"))
+f:write("15400 15400 15000 14000\n")
+f:close()
+local huge=client(489830)
+assert(mo.place(huge,false,false))
+geometry(huge,0,0,area.w,area.h)
+events["window.close"](huge)
+f=assert(io.open(path(489830),"w"))
+f:write((area.w-908).." 0 908 "..area.h.."\n")
+f:close()
+local split=client(489830)
+assert(mo.place(split,false,false) and split.fullscreen==1)
+geometry(split,194,94,1450,860)
+mo.cancel()
+split.fullscreen=0
+detach(split,area.x+100,area.y+90,1450,810)
+settle()
+geometry(split,100,90,1450,810)
+events["window.close"](split)
+f=assert(io.open(path(489830),"w"))
+f:write("x 10 1511 707\n")
+f:close()
+local invalid=client(489830)
+assert(mo.place(invalid,false,false))
+geometry(invalid,194,94,1450,860)
+print("MO2 por juego, 3 modos, 2 monitores, escala, restauración, recarga, modales y límites correctos.")
+LUA

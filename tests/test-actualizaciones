@@ -1,0 +1,147 @@
+#!/usr/bin/python -I
+"""Ensayos sin elevar privilegios, sin red externa ni cambios al sistema."""
+import json
+import os
+from pathlib import Path
+import runpy
+import subprocess as sp
+import tempfile
+import time
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+S = ROOT / 'mantenimiento'
+item = dict(name='aetheris-test', base='aetheris-test', version='1-1', change='0 → 1-1')
+source = '''pkgname=aetheris-test
+pkgver=1
+pkgrel=1
+arch=(any)
+license=(MIT)
+package() {
+    test ! -e /home
+    test ! -e /run/user
+    install -Dm644 "$startdir/PKGBUILD" "$pkgdir/usr/share/aetheris-test/info"
+}
+'''
+files = {'PKGBUILD': (source, False), '.SRCINFO': (
+    'pkgbase = aetheris-test\n  pkgver = 1\n  pkgrel = 1\npkgname = aetheris-test\n', False)}
+
+
+def rejected(fn, *args):
+    try:
+        fn(*args)
+    except RuntimeError:
+        return
+    raise AssertionError('Debió rechazarse')
+
+
+def check(folder):
+    op = runpy.run_path(str(S / 'operacion.py'))
+    folder = Path(folder)
+    state = op['D']
+    state.mkdir(parents=True)
+    # El watcher se activa al crear db.lck y otra vez al borrarlo.
+    watcher = runpy.run_path(str(S / 'conservar'))
+    lock = folder / 'db.lck'
+    lock.touch()
+    status = state / 'estado'
+    status.write_text('Validado')
+    with patch.dict(watcher['main'].__globals__, LOCK=lock):
+        watcher['main']('actualizar')
+        rejected(watcher['main'], 'verificar')
+    assert status.read_text() == 'Validado'
+    lock.unlink()
+    print('El bloqueo de Pacman no invalida la integración durante una actualización.')
+    job = op['Job']('')
+    recipe = op['recipe']
+    assert recipe['review'](item, files)[0] == []
+    rejected(recipe['review'], dict(item, version='3'), files)
+    rejected(recipe['fetch'], '../fuera')
+    assert not recipe['missing'](['bash'])
+    assert recipe['missing'](['aetheris-missing-test']) == ['aetheris-missing-test']
+    with op['guard']():
+        rejected(op['guard'])
+        job.publish('Pregunta', 'question', token='real')
+        rejected(op['answer'], 'otro:yes')
+        rejected(op['answer'], 'real:x')
+        op['answer']('real:no')
+        rejected(op['answer'], 'real:yes')
+        assert json.loads(op['ANSWER'].read_text())['value'] == 'no'
+    assert op['read']()['status'] == 'error'
+    op['ANSWER'].unlink()
+    print('Exclusión, rechazo de respuestas antiguas, versiones y recuperación correctos.')
+
+    # Proceso independiente real con una consulta ausente. El directorio temporal
+    # no tiene lista de paquetes, de modo que no puede alcanzar Polkit.
+    op['start']('')
+    for _ in range(80):
+        time.sleep(.05)
+        if op['read']().get('status') == 'error':
+            break
+    assert 'Vuelve a consultar' in op['read']()['phase'], op['read']()
+    print('El proceso desacoplado conserva el bloqueo y rechaza una consulta caducada.')
+
+    # Sustituto de Pacman. Ninguna orden privilegiada.
+    fake = """import sys,time
+print(":: Replace abc with xyz? [y/", end="", flush=True)
+time.sleep(.07)
+assert input("N] ")=="n"
+assert input("Enter a number (default=1): ")==""
+print("Packages (1) abc-1.0")
+assert input(":: Proceed with installation? [Y/n] ")=="y"
+print("installed")
+"""
+    original = op['PKEXEC'].copy()
+    assert original[:3] == ['/usr/bin/pkexec','--disable-internal-agent','/usr/bin/pacman']
+    op['PKEXEC'][:] = ['/usr/bin/python', '-I', '-c', fake]
+    with patch.object(job, 'ask', side_effect=[False, True, True]) as ask:
+        job.pacman(['-Syu'])
+        assert job.changed and ask.call_count == 3 and 'installed' in job.log
+    op['PKEXEC'][:] = ['/usr/bin/false']
+    rejected(job.pacman, ['-Syu'])
+    print('Preguntas partidas, sustituciones, elección predeterminada, confirmación y fallo correctos.')
+
+    work = folder / 'build'
+    work.mkdir()
+    recipe['prepare'](work, files)
+    job.build(work, True)
+    job.build(work, False)
+    rejected(recipe['artifact'], work, dict(item, version='2-1'), folder)
+    package = recipe['artifact'](work, item, folder)
+    assert package.is_file() and len(recipe['digest'](package)) == 64
+    (work / package.name).symlink_to(package)
+    rejected(recipe['artifact'], work, item, folder)
+    print('Makepkg aislado, nombre, versión, enlaces y huella correctos.')
+
+    # Pacman real se ejecuta con fakeroot en una raíz vacía, sin red y se rechaza.
+    db = folder / 'db'
+    db.mkdir()
+    config = folder / 'fixture.conf'
+    config.write_text('[options]\nArchitecture = auto\nLocalFileSigLevel = Optional\nLogFile = ' + str(folder / 'log')
+                      + '\nDBPath = ' + str(db) + '\n')
+    rejected(op['sealed'](package, 'incorrecto').__enter__)
+    with op['sealed'](package, recipe['digest'](package)) as sealed:
+        assert Path(sealed).read_bytes() == package.read_bytes()
+        try: Path(sealed).write_bytes(b'prueba')
+        except PermissionError: pass
+        else: raise AssertionError('Paquete modificable')
+        real(job, op, folder, config, db, sealed)
+
+
+def real(job, op, folder, config, db, package):
+    cmd = ['fakeroot', '/usr/bin/pacman', '--root', folder, '--config', config,
+           '--color', 'never', '--noprogressbar', '-U', '--', package]
+    with sp.Popen(cmd, stdin=sp.PIPE, stdout=sp.PIPE, stderr=sp.STDOUT,
+                  env=op['C_ENV'], cwd=folder) as child, patch.object(job, 'ask', return_value=False) as ask:
+        try:
+            job.interact(child)
+        except op['Cancelled']:
+            pass
+        else:
+            raise AssertionError(job.log[-500:])
+        assert ask.call_count == 1 and not (db / 'local/aetheris-test-1-1').exists()
+    print('Pacman real en raíz temporal, lista visible y cancelación sin instalar.')
+
+
+with tempfile.TemporaryDirectory() as home, patch.dict(os.environ, HOME=home):
+    check(home)

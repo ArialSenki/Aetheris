@@ -1,0 +1,136 @@
+#!/usr/bin/python -I
+"""Eventos de puntero sobre los paneles de Aetheris en una copia Qt sin Wayland."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).with_name("test-personalizacion-extra")))
+qml = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.drawers as Drawers
+import qs.modules.bar as Bar
+
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0] }
+    Window {
+        visible: true; width: 1440; height: 900
+        Item {
+            id: scene; anchors.fill: parent
+            Drawers.Interactions {
+                id: edges
+                screen: state.modelData; screenState: state; panels: areas; bar: rail
+                popouts: areas.popouts; borderThickness: Config.border.thickness; fullscreen: false
+                Drawers.Panels {
+                    id: areas; bar: rail; screen: edges.screen; screenState: state
+                    borderThickness: edges.borderThickness
+                    utilities.horizontalStretch: 1
+                }
+                Bar.BarWrapper {
+                    id: rail; x: rightSide ? parent.width-width : 0; screen: edges.screen; screenState: state; popouts: areas.popouts
+                    fullscreen: edges.fullscreen; height: edges.height
+                }
+            }
+        }
+        TestCase { id: qt; name: "Bordes"; when: windowShown; function test_ready() {} }
+        Timer {
+            property int step
+            interval: 220; running: true; repeat: true
+            function move(x,y) {qt.mouseMove(scene,x,y,0)}
+            function check(ok,msg) {
+                if (!ok) {
+                    console.error("ERROR",step,msg, edges.pendingEdge,edges.hoverPanel,edges.mouseX,edges.mouseY)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            onTriggered: {
+                switch (step) {
+                case 0:
+                    Motion.savedProfile="instant"
+                    GlobalConfig.sidebar.showOnHover=true
+                    GlobalConfig.utilities.showOnHover=true
+                    GlobalConfig.dashboard.showOnHover=true
+                    check(EdgeSettings.writable, "preferencias")
+                    EdgeSettings.set("eDP-1","width",56)
+                    EdgeSettings.set("eDP-1","opacity",0.85)
+                    EdgeSettings.set("HDMI-A-1","right",true)
+                    EdgeSettings.set("*","guard",false)
+                    EdgeSettings.set("*","right",true)
+                    EdgeSettings.set("eDP-1","right",false)
+                    EdgeSettings.set("eDP-1","width",9000)
+                    break
+                case 1:
+                    const laptop=EdgeSettings.profile({name:"eDP-1"})
+                    const monitor=EdgeSettings.profile({name:"HDMI-A-1"})
+                    check(laptop.width===56 && laptop.opacity===0.85 && !laptop.right && monitor.right && monitor.width===40 && !monitor.guard,"perfiles independientes")
+                    check(rail.rightSide && edges.onRail(1435) && !edges.onRail(3) && areas.x===edges.borderThickness,"barra derecha")
+                    move(3,5)
+                    break
+                case 2:
+                    check(state.sidebar && areas.sidebar.x===0,"notificaciones a la izquierda "+areas.sidebar.x)
+                    move(98,204)
+                    break
+                case 3:
+                    check(state.sidebar,"región de notificaciones")
+                    move(850,440)
+                    break
+                case 4:
+                    check(!state.sidebar,"salir de notificaciones")
+                    move(2,450)
+                    break
+                case 5:
+                    check(state.osd && areas.osdWrapper.x===0,"volumen al lado opuesto "+areas.osdWrapper.x)
+                    move(890,450)
+                    break
+                case 6:
+                    move(9,898)
+                    break
+                case 7:
+                    check(state.utilities && areas.utilities.x===0,"esquina opuesta")
+                    move(720,580)
+                    EdgeSettings.set("*","persistent",false)
+                    break
+                case 8:
+                    move(1438,245)
+                    break
+                case 9:
+                    check(Math.abs(areas.x + areas.launcher.x + areas.launcher.width / 2 - scene.width / 2) < 1, "Inicio centrado con barra superpuesta")
+                    check(rail.isHovered && rail.shouldBeVisible,"revelar desde la derecha")
+                    move(720,620)
+                    break
+                case 10:
+                    check(Math.abs(areas.x + areas.launcher.x + areas.launcher.width / 2 - scene.width / 2) < 1, "Inicio estable al ocultar barra")
+                    EdgeSettings.set("*","edges",false)
+                    move(720,1)
+                    break
+                case 11:
+                    check(!state.dashboard && !edges.pendingEdge,"deshabilitar gestos")
+                    EdgeSettings.reset("*")
+                    break
+                case 12:
+                    check(!rail.rightSide && rail.persistent && !EdgeSettings.issue && !EdgeSettings.saving,"restaurar perfil")
+                    check(EdgeSettings.profile({name:"eDP-1"}).width===56 && EdgeSettings.profile({name:"HDMI-A-1"}).right,"restablecer conserva los demás perfiles")
+                    console.info("PERSONALIZACION_OK")
+                    stop()
+                    QUIT_ACTION
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}'''
+
+def fixture(conf, td, replace):
+    (td/'state/aetheris').mkdir(parents=True)
+    (td/'config/aetheris').mkdir(parents=True,exist_ok=True)
+    (td/'asdbctl').symlink_to('/usr/bin/false')
+    replace('services/Weather.qml','    function reload(): void {','    function reload(): void { return;')
+    replace('services/Weather.qml','    function fetchWeatherData(): void {','    function fetchWeatherData(): void { return;')
+
+test['probe'](qml, fixture, 'perfiles-bordes.png',
+    'Dos perfiles, anclaje en ambos lados, cruce, geometría, gestos y recuperación correctos.')

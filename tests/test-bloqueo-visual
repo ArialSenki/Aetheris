@@ -1,0 +1,228 @@
+#!/usr/bin/python -I
+"""Pruebas visuales sin compositor, credenciales, sesión ni servicios PAM."""
+from pathlib import Path
+import runpy
+import json
+import re
+
+repo = Path(__file__).resolve().parents[1]
+probe = runpy.run_path(str(repo/'tests/test-barra-extra'))['probe']
+
+def prepare(conf):
+    lock = conf/'modules/lock'
+    # Delete entry points from the test copy before launching Qt offscreen.
+    for file in ('Lock.qml','LockSurface.qml','center/InputField.qml'):
+        (lock/file).unlink()
+    (lock/'Pam.qml').write_text("""import QtQuick
+QtObject {
+    enum Status { Idle, Failed, Error, MaxTries }
+    signal flashMsg()
+    property int state: 0
+    property string lockMessage: ""
+    property var fprint: ({available:false,state:0})
+    property var face: ({available:false,state:0})
+}""")
+    # Pure decoration, with no input, keys, focus, credential or login logic.
+    (lock/'center/PasswordInput.qml').write_text("""import QtQuick
+import Caelestia.Config
+import qs.components
+import qs.services
+StyledRect {
+    required property real centerScale
+    required property int centerWidth
+    required property var lock
+    implicitHeight: 56
+    radius: height/2
+    MaterialIcon { anchors.left: parent.left; anchors.leftMargin:16; anchors.verticalCenter:parent.verticalCenter; text:"lock" }
+    StyledText { anchors.centerIn:parent; text:"Introduce tu contraseña"; color:Colours.palette.m3onSurfaceVariant }
+    MaterialIcon { anchors.right:parent.right; anchors.rightMargin:16; anchors.verticalCenter:parent.verticalCenter; text:"arrow_forward" }
+}
+""")
+    (conf/'components/ProfilePortrait.qml').write_text("""import QtQuick
+import Caelestia.Config
+import qs.components
+import qs.services
+StyledRect {
+    property string source
+    readonly property bool ready:false
+    radius:height/2
+    color:Colours.palette.m3secondaryContainer
+    MaterialIcon {anchors.centerIn:parent;text:"person";fill:1;fontStyle:Tokens.font.icon.extraLarge;color:Colours.palette.m3onSecondaryContainer}
+}""")
+    # Fixed local fixtures, without probing hardware, network or real users.
+    sensors=lock/'Resources.qml'
+    src=re.sub(r'    ServiceRef \{[^}]*\}', '', sensors.read_text())
+    for name,value in [('Cpu.percentage','0.18'),('Cpu.temperature','48'),('Memory.percentage','0.36'),('Storage.percentage','0.44')]:
+        src=src.replace(name,value)
+    sensors.write_text(src)
+    clip=conf/'components/ClipRect.qml'
+    clip.write_text(clip.read_text().replace('hideSource: true','hideSource: false'))
+    def singleton(name,body):
+        (conf/(name+'.qml')).write_text("pragma Singleton\nimport QtQuick\nimport Quickshell\nSingleton {\n"+body+"\n}\n")
+    singleton("services/Hypr",'''    signal configReloaded()
+    property bool capsLock: false
+    property bool numLock: false
+    property string kbLayoutFull:"Spanish"
+    property QtObject extras: QtObject {function batchMessage(message) {}}''')
+    singleton("services/Time",'''    property int hours:20
+    property string minuteStr:"18"
+    function format(pattern) {return Qt.locale("es_ES").toString(new Date(2026,11,26,hours,18,42),pattern)}''')
+    singleton("services/Weather",'''    property var cc: ({feelsLikeC:10})
+    property string temp:"12 °C"
+    property string feelsLike:"10 °C"
+    property string icon:"partly_cloudy_night"
+    property string description:"Parcialmente nublado"
+    property var forecast:[]
+    property var hourlyForecast:[]
+    function formatTemp(value) {return "12 °C"}
+    function reload() {}''')
+    singleton("services/Players",'''    property var active: ({trackTitle:"Pista simulada",trackArtist:"Artista simulado",isPlaying:true,canTogglePlaying:true,canGoNext:true,canGoPrevious:true})
+    function getArtUrl(player){return ""}''')
+    singleton("services/Wallpapers",'''    property string current:""''')
+    singleton("utils/SysInfo",'''    property bool isDefaultLogo:true
+    property bool ether:true
+    property string logoChoice:"eter"
+    property string uptimeShort:"2 horas, 17 minutos"
+    property string osPrettyName:"Arch Linux"''')
+    (conf/'services/NotifData.qml').write_text("""import QtQuick
+QtObject {
+    property string appName:"Aplicación simulada"
+    property string image:""
+    property string appIcon:""
+    property string summary:"Texto de prueba"
+    property string body:"Mensaje simulado"
+    property bool closed:false
+    property int urgency:1
+    function lock(item) {}
+    function unlock(item) {}
+}""")
+    singleton('services/Notifs', '''    property var notClosed:[example]
+    property var list:[example]
+    property NotifData item:NotifData { id:example }''')
+    (conf.parent/'config/aetheris').mkdir(parents=True)
+    state=conf.parent/'state/aetheris'
+    state.mkdir(parents=True)
+    palette=repo/'cli/src/aetheris/data/schemes/éter/default/dark.txt'
+    colours=dict(line.split() for line in palette.read_text().splitlines() if line)
+    (state/'scheme.json').write_text(json.dumps(dict(name="éter",flavour="default",mode="dark",colours=colours)))
+
+source="""import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.lock as L
+ShellRoot {
+    Window {
+        visible: true
+        width: 1880; height:1080
+        color: "#060417"
+        QtObject {
+            id: fake
+            property var screen: ({width:1920,height:1080})
+            property L.Pam pam: L.Pam {}
+        }
+        StyledRect {
+            id: frame
+            anchors.centerIn: parent
+            width: fake.screen.height * Tokens.sizes.lock.heightMult * Tokens.sizes.lock.ratio
+            height: fake.screen.height * Tokens.sizes.lock.heightMult
+            color: Colours.palette.m3surface
+            radius: Tokens.rounding.extraLarge * 1.5
+            L.Content {
+                id: visual
+                anchors.centerIn: parent
+                width: parent.width - Tokens.padding.extraLargeIncreased
+                height: parent.height - Tokens.padding.extraLargeIncreased
+                lock: fake
+            }
+        }
+        TestCase{ id: qt; name:"Visual"; when:windowShown;function test_ready(){} }
+        Timer {
+            property int step
+            property real previous
+            property int checks
+            interval:260; running:true; repeat:true
+            function verify(ok,msg) {
+                if (!ok) {
+                    console.error("FALLO",step,msg)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            function get(name){return qt.findChild(visual,name)}
+            function checkGeometry(){
+                const input=get("lockInput")
+                const feedback=get("lockFeedback")
+                const pt=input.mapToItem(visual,input.width/2,input.height/2)
+                const foot=feedback.mapToItem(visual,0,feedback.height)
+                verify(Math.abs(pt.x-visual.width/2)<2 && input.width>=296 && pt.y>0 && foot.y<=visual.height+2,"campo centrado y mensaje visible")
+            }
+            onTriggered:{
+                if (++checks > 40){verify(false,"tiempo de espera");return}
+                if (!LockStyle.writable) return
+                checkGeometry()
+                const track=get("lockTrack")
+                const previews=get("lockPreviews")
+                switch(step){
+                case 0:
+                    verify(track && track.text==="Multimedia" && previews && !previews.active, "resumen privado")
+                    previous=get("lockInput").mapToItem(visual,0,0).y
+                    // CAPTURE_LAPTOP
+                    break
+                case 1:
+                    fake.pam.state=L.Pam.Failed
+                    Hypr.capsLock=true
+                    Hypr.numLock=true
+                    break
+                case 2:
+                    verify(get("lockFeedback").text && get("lockCaps").visible && get("lockNum").visible,"estado y teclado")
+                    verify(Math.abs(previous-get("lockInput").mapToItem(visual,0,0).y)<2,"entrada estable")
+                    fake.pam.state=L.Pam.Idle
+                    fake.screen={width:2560,height:1440}
+                    LockStyle.prefs=Object.assign({},LockStyle.defaults,{clockFormat:"12",showSeconds:true,dateStyle:"short",showProfile:false})
+                    break
+                case 3:
+                    // CAPTURE_EXTERNAL
+                    break
+                case 4:
+                    LockStyle.prefs=Object.assign({},LockStyle.defaults,{notifications:"full",showTrack:true})
+                    break
+                case 5:
+                    verify(track.text==="Pista simulada" && previews.active && previews.item,"detalles habilitados")
+                    GlobalConfig.lock.hideNotifs=true
+                    LockStyle.prefs=Object.assign({},LockStyle.prefs,{showTrack:false})
+                    break
+                case 6:
+                    verify(!get("lockNotifications").active && track.text==="Multimedia","respetar ocultación anterior")
+                    GlobalConfig.lock.hideNotifs=false
+                    LockStyle.prefs=Object.assign({},LockStyle.defaults,{notifications:"hidden",dateStyle:"hidden",showMedia:false,showWeather:false,showSystem:false,showResources:false})
+                    break
+                case 7:
+                    verify(!get("lockNotifications").active && !track,"ocultar tarjetas")
+                    LockStyle.prefs=Object.assign({},LockStyle.defaults,{clockFormat:"24",showSeconds:true})
+                    fake.screen={width:1280,height:720}
+                    break
+                case 8:
+                    verify(visual.wide,"adaptación en HD")
+                    GlobalConfig.lock.enableSessionControls=true
+                    LockStyle.prefs=Object.assign({},LockStyle.defaults,{showResources:false})
+                    break
+                case 9:
+                    verify(get("lockMetrics") && !get("lockMetrics").visible,"ocultar sensores con los controles de sesión habilitados")
+                    console.info("OK_BLOQUEO_VISUAL")
+                    Qt.quit()
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}"""
+if __name__=="__main__":
+    result=probe(source,'OK_BLOQUEO_VISUAL',prepare)
+    if any(warning in result for warning in ("Unable to assign","Required property","Detected recursive","Cannot set", "Detected anchors")):
+        raise SystemExit(result)
+    print("Bloqueo visual · panel simulado, tres tamaños, dos relojes, avisos y privacidad verificados sin sesión ni PAM.")

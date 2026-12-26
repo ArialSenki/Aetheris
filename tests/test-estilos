@@ -1,0 +1,55 @@
+#!/usr/bin/python -I
+from pathlib import Path
+import runpy
+probe = runpy.run_path('tests/test-personalizacion-extra')['probe']
+def fixture(conf, td, replace):
+    (td/'config/aetheris').mkdir(parents=True)
+    (td/'state/aetheris').mkdir(parents=True)
+    for name in ('scheme.json',):
+        p = Path.home()/'.local/state/aetheris'/name
+        if p.is_file(): (td/'state/aetheris'/name).write_bytes(p.read_bytes())
+    replace('modules/nexus/pages/wallandstyle/DesktopPage.qml','Quickshell.screens','[{name:"HDMI-A-1",model:"ASUS",width:2560,height:1440},{name:"eDP-1",width:1920,height:1080}]')
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import qs.modules.nexus
+import qs.modules.nexus.pages.wallandstyle
+import qs.services
+import qs.modules.background
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 0; screen: Quickshell.screens[0]}
+    Window {
+        visible: true; width: 1360; height: 980
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            DesktopPage {id:desk; nState:harness.state; width:680; height:970}
+            LockPage {x:680; nState:harness.state; width:680; height:970}
+        }
+        Timer {
+            interval: 600; running: true
+            onTriggered: {
+                desk.selected="eDP-1"
+                DesktopSettings.set(desk.name,"calendar",true)
+                desk.addLink(desk.name,"folder","/tmp")
+                desk.addLink(desk.name,"folder","/tmp")
+                LockStyle.set("showSeconds",true)
+                LockStyle.set("clockFormat","24")
+                LockStyle.set("notifications","garbage")
+                if (!desk.prefs.calendar || desk.prefs.shortcuts.length !== 1 || DesktopSettings.profile("HDMI-A-1").calendar)
+                    console.error("ERROR escritorio")
+                finish.start()
+            }
+        }
+        Timer {
+            id: finish; interval: 520
+            onTriggered: {
+                if (!LockStyle.showSeconds || LockStyle.clockFormat !== "24" || LockStyle.notifications !== "count" || LockStyle.showTrack || LockStyle.issue || DesktopSettings.issue)
+                    console.error("ERROR preferencias")
+                console.info("PERSONALIZACION_OK")
+                QUIT_ACTION
+            }
+        }
+    }
+}'''
+probe(qml, fixture, 'estilos.png', 'Escritorio y bloqueo · dos pantallas, privacidad y ajustes visuales aislados.')

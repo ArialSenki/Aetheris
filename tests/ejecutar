@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# Ejecuta cada prueba en su propio proceso y conserva los fallos para el resumen.
+set -eu
+cd "$(dirname "$0")/.."
+case "${1:-}" in
+    --todas) set -- tests/test-* ;;
+    "") set -- tests/test-{seguridad,pantalla,sesion,barras,ajuste,organizador,dialogos,fps,paletas,wifi,logo,acerca,recorrido} ;;
+esac
+fallos=()
+for ruta in "$@"; do
+    prueba="tests/${ruta##*/}"
+    [[ "$prueba" == tests/test-* && -x "$prueba" ]] || { echo "Prueba desconocida: $ruta" >&2; exit 2; }
+    printf '\n→ %s\n' "$prueba"
+    args=()
+    case "$prueba" in
+        tests/test-ui) args=(stage/share/aetheris/shell stage/lib/qt6/qml --version 1.0.0) ;;
+        tests/test-eter) args=(cli/src stage/lib/qt6/qml) ;;
+    esac
+    if ! timeout 150 "$prueba" "${args[@]}"; then
+        fallos+=("$prueba")
+    fi
+done
+if (( ${#fallos[@]} )); then
+    printf '\nFallaron %d de %d pruebas\n' "${#fallos[@]}" "$#"
+    printf '  %s\n' "${fallos[@]}"
+    exit 1
+fi
+printf '\nPasaron las %d pruebas.\n' "$#"

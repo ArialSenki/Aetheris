@@ -1,0 +1,115 @@
+#!/usr/bin/python -I
+"""Prueba las vistas previas sin enviar comandos al compositor real."""
+import json, tempfile, os, runpy
+from pathlib import Path
+from unittest.mock import patch
+src=Path(__file__).resolve().parents[1]/'mantenimiento/display.py'
+with tempfile.TemporaryDirectory() as name:
+    os.environ.update(HOME=name,XDG_RUNTIME_DIR=name)
+    g=runpy.run_path(str(src))
+    main=g['main']
+    cfg=g['conf']
+    cfg.parent.mkdir(parents=True)
+    old='hl.monitor({ output = "eDP-1", mode = "1920x1080@144.06" })\n'
+    cfg.write_text(old)
+    m=dict(name='HDMI-A-1',description='ASUS',width=2560,height=1440,
+        availableModes=['2560x1440@59.95Hz','2560x1440@239.97Hz'],refreshRate=59.95,
+        scale=1,transform=0,x=1920,y=0,vrr=False,disabled=False,mirrorOf='none')
+    def fake(*a):
+        if a==('-j','monitors','all'):return json.dumps([m])
+        assert a[0]=='eval' and 'HDMI-A-1' in a[1]
+        m['refreshRate']=float(a[1].split('@')[1].split('"')[0])
+        return 'ok'
+    def reject(args):
+        try:main(args)
+        except ValueError:return
+        raise AssertionError(args)
+    main.__globals__['run']=fake
+    test=['test','HDMI-A-1','2560x1440@239.97','1','0','0']
+    with patch.dict(main.__globals__,watchdog=__import__("unittest.mock").mock.Mock()),patch("time.sleep"):
+        guard=main.__globals__["watchdog"]
+        assert main(['status'])['monitors'][0]['mode']=='2560x1440@59.95'
+        reject(test[:2]+['2560x1440@300']+test[3:])
+        assert not guard.called
+        main(test)
+        assert main(['status'])['left']>0 and guard.called
+        reject(test)
+        main(['undo'])
+        assert m['refreshRate']==59.95 and cfg.read_text()==old
+        main(test)
+        p=g['state']
+        p.write_text(json.dumps({**json.loads(p.read_text()),'until':0}))
+        main(['guard'])
+        assert m['refreshRate']==59.95 and not p.exists()
+        main(test)
+        main(['save'])
+        assert '2560x1440@239.97' in cfg.read_text() and cfg.read_text().startswith(old)
+        assert not p.exists()
+    panel=dict(m,name='eDP-1',x=0,y=0,width=1920,height=1080,refreshRate=144.06,
+               availableModes=['1920x1080@144.06Hz'],description='Panel')
+    a=g['info'](panel)
+    b=g['info'](m)
+    def layout(side,align='start',**changes):
+        return g['plan']([a,b],b,dict(b,**changes),'eDP-1',side,align)
+    for side,expected in [('left','-2560x0'),('right','1920x0'),('above','0x-1440'),('below','0x1080')]:
+        assert layout(side)['pos']==expected
+    assert layout('left','center')['pos']=='-2560x-180'
+    assert layout('above','end')['pos']=='-640x-1440'
+    assert layout('below','center',scale=1.25)['pos']=='-64x1080'
+    assert layout('left',rotation=1)['pos']=='-1440x0'
+    clone=layout('mirror')
+    assert clone['mirror']=='eDP-1' and 'mirror = "eDP-1"' in g['rule'](clone)
+    assert 'mirror' not in g['rule'](g['plan']([a,clone],clone,clone,'eDP-1','right','start'))
+    for wrong in [('HDMI-A-1','above'),('eDP-1','invalid'),('X','left')]:
+        try:g['plan']([a,b],b,b,*wrong)
+        except ValueError:pass
+        else:raise AssertionError(wrong)
+    try:g['plan']([a,b,dict(b,name='DP-1')],b,b,'eDP-1','right')
+    except ValueError:pass
+    else:raise AssertionError('No se detectó una superposición')
+    assert layout('left','offset:127')['pos']=='-2560x127'
+    assert layout('below','offset:-229')['pos']=='-229x1080'
+    for offset in ['offset:1080','offset:-1440','offset:0x2','offset:x','offset:1.0']:
+        try:layout('left',offset)
+        except ValueError:pass
+        else:raise AssertionError(offset)
+    connected=[m,panel]
+    calls=[]
+    xscreen=['']
+    def simulate(*a):
+        if a==('-j','monitors','all'):return json.dumps(connected)
+        assert a[0]=='eval' and a[1].startswith('hl.config(')
+        calls.append(a[1])
+        return 'ok'
+    with patch.dict(main.__globals__,run=simulate,watchdog=lambda:None,
+                    x_primary=lambda:xscreen[0],set_x_primary=lambda v:xscreen.__setitem__(0,v)):
+        pref=test+['eDP-1','keep','start']
+        prior=cfg.read_text()
+        reject(pref+['DP-99'])
+        main(pref+['eDP-1'])
+        assert main(['status'])['primary']=='eDP-1' and xscreen[0]=='eDP-1'
+        assert cfg.read_text()==prior
+        main(['undo'])
+        assert not xscreen[0] and cfg.read_text()==prior
+        main(pref+['HDMI-A-1'])
+        main(['save'])
+        assert 'default_monitor = "HDMI-A-1"' in cfg.read_text()
+        connected.pop(0)
+        main(['sync'])
+        assert xscreen[0]=='eDP-1'
+        connected.insert(0,m)
+        main(['sync'])
+        assert xscreen[0]=='HDMI-A-1'
+        main(pref+['eDP-1'])
+        p.write_text(json.dumps({**json.loads(p.read_text()),'until':0}))
+        main(['guard'])
+        assert xscreen[0]=='HDMI-A-1'
+        main(pref+[''])
+        main(['save'])
+        assert not xscreen[0] and cfg.read_text()==prior
+        assert calls and all('hl.monitor(' not in x for x in calls)
+    print("Principal · prueba, confirmación, desconexión, reversión y plazos correctos.")
+    for candidate in [layout('above'),clone,layout('right','end')]:
+        import subprocess
+        subprocess.run(['luac','-p','-'],input=g['rule'](candidate),text=True,check=True)
+print('Dos monitores · posiciones, escala, giro, duplicación, solapamiento y sintaxis Lua correctos.')

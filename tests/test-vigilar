@@ -1,0 +1,30 @@
+#!/usr/bin/python -I
+"""No real shell process or IPC is used in this test."""
+import json,os,runpy,subprocess,tempfile,time,shutil
+from pathlib import Path
+from unittest.mock import patch
+with tempfile.TemporaryDirectory() as d:
+    h=Path(d)
+    f=h/"lib/mantenimiento/vigilar-shell"
+    f.parent.mkdir(parents=True)
+    shutil.copyfile("mantenimiento/vigilar-shell",f)
+    log=h/"quickshell/by-id/demo/log.log"
+    log.parent.mkdir(parents=True)
+    main=h/".config/quickshell/aetheris/shell.qml"
+    main.parent.mkdir(parents=True)
+    main.touch()
+    g=runpy.run_path(f)["main"].__globals__
+    with patch.dict(os.environ,HOME=d,XDG_RUNTIME_DIR=d,HYPRLAND_INSTANCE_SIGNATURE="demo",AETHERIS_SESSION=d):
+        def attempt(locked=False,end=False,other=False):
+            log.write_text("Exiting due to IPC request" if end else "")
+            with subprocess.Popen(["/usr/bin/sleep","0.05"]) as client:
+                def ipc(*args):
+                    if "locked" in args:return json.dumps(dict(locked=locked))
+                    return json.dumps([dict(pid=client.pid,id="demo")] if client.poll() is None or other else [])
+                g["ipc"]=ipc
+                with patch.object(os,"execv") as start, patch.object(time,"sleep",lambda n:client.wait()):
+                    g["main"](client.pid,"demo")
+                    return start.call_count
+        assert attempt(end=True)==attempt(locked=True)==attempt(other=True)==0
+        assert attempt()==1 and attempt()==0
+print("Recuperación ante salida inesperada, cierre voluntario, bloqueo, duplicados y límite de reintentos correctos.")

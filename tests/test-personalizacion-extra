@@ -1,0 +1,197 @@
+#!/usr/bin/python -I
+"""Pruebas QML sin sesión, datos reales, cambios de pantalla ni acceso a Hyprland."""
+import json, os, re, shutil, subprocess, sys, tempfile
+from pathlib import Path
+
+os.chdir(Path(__file__).resolve().parents[1])
+plugins = Path(sys.argv[1] if len(sys.argv) > 1 else 'stage/lib/qt6/qml').resolve()
+if not (plugins/'Caelestia/qmldir').is_file():
+    sys.exit("Indica el directorio de módulos QML de Aetheris.")
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.modules.nexus
+import qs.modules.nexus.pages
+import qs.modules.nexus.pages.panels
+import qs.modules.nexus.pages.panels.taskbar
+import qs.modules.nexus.pages.wallandstyle
+import qs.modules.nexus.pages.services
+import qs.services
+
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 7; screen: Quickshell.screens[0]}
+    Window {
+        visible: true
+        width: 1440; height: 900
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            TaskbarPanel { id: bar; x:12; y:12; width: 675; height: 870; nState: harness.state }
+            ColourSelect { id: colours; x:710; y:12; width: 710; height:870; nState: harness.state }
+        }
+        Item {
+            visible: false
+            KeysPage { id: keys; nState: harness.state; width: 650; height:600 }
+            PanelsPage { nState: harness.state; width: 650; height:600 }
+            WindowsPage { id: windows; nState: harness.state; width: 650; height:600 }
+            DashboardPanel { id: dashboard; nState: harness.state; width: 650; height:600 }
+            SidebarPanel { nState: harness.state; width: 650; height:600 }
+            UtilitiesPanel { nState: harness.state; width: 650; height:600 }
+            OsdPanel { nState: harness.state; width: 650; height:600 }
+            LauncherPanel { nState: harness.state; width: 650; height:600 }
+            BarClock { nState: harness.state; width: 650; height:600 }
+            BarTray { nState: harness.state; width: 650; height:600 }
+            BarActiveWindow { nState: harness.state; width: 650; height:600 }
+            BarStatusIcons { nState: harness.state; width: 650; height:600 }
+            BarWorkspaces { nState: harness.state; width: 650; height:600 }
+            WallpaperAndStyle { id: wall; nState: harness.state; width: 650; height:600 }
+            WallpaperSelect { nState: harness.state; width: 650; height:600 }
+            WallpaperCategory { nState: harness.state; width: 650; height:600 }
+            ServicesPage { nState: harness.state; width: 650; height:600 }
+            NotificationsPage { nState: harness.state; width: 650; height:600 }
+        }
+        Timer {
+            interval: 800
+            running: true
+            onTriggered: {
+                console.info("PALETTES", colours.palettes.length)
+                if (!wall.singleMode) console.error("ERROR paleta de un solo modo")
+                if (colours.palettes.length < 10 || !bar.componentEnabled("workspaces"))
+                    console.error("ERROR paletas o indicadores")
+                const init = ["sin-conectar", "^DP-[0-9]$"]
+                GlobalConfig.bar.excludedScreens = init
+                bar.setScreen("eDP-1", false)
+                if (bar.shown !== 1) console.error("ERROR ocultar una pantalla", bar.shown)
+                bar.setScreen("HDMI-A-1", false)
+                bar.setScreen("DP-1", true)
+                if (bar.shown !== 1) console.error("ERROR conservar una barra")
+                bar.setScreen("eDP-1", true)
+                if (bar.shown !== 2 || !init.every(e => GlobalConfig.bar.excludedScreens.includes(e)))
+                    console.error("ERROR restaurar exclusiones")
+                const list = GlobalConfig.bar.entries
+                const count = list.count
+                list.move(0, 1)
+                list.at(0).enabled = false
+                if (bar.componentEnabled("workspaces") || list.at(1).id !== "logo")
+                    console.error("ERROR ordenar componentes")
+                list.at(0).enabled = true
+                list.move(1, 0)
+                list.remove(0)
+                list.insert({id:"logo", enabled:true}, 0)
+                if (list.count !== count || !bar.componentEnabled("logo"))
+                    console.error("ERROR recuperar componente")
+                windows.readSettings('{"settings":"0 1 0 1"}')
+                if (windows.flags.length !== 15 || !windows.flags[13] || !windows.flags[14] || windows.flags[12] || windows.flags[11] || !windows.flags[10] || !windows.flags[9] || !windows.flags[8] || windows.flags[2])
+                    console.error("ERROR compatibilidad de opciones")
+                windows.readSettings('{"settings":"2 0 0 0 0 0 0 0 0"}')
+                if (windows.flags[8] || !windows.flags[9] || windows.mode !== 2)
+                    console.error("ERROR controles originales")
+                windows.readSettings('{"settings":"2 0 0 0 0 0 0 0 0 0"}')
+                if (windows.flags[9]) console.error("ERROR puntero voluntario")
+                windows.readSettings('{"settings":"0 0 0 1 1 1 1 1 1 1 0"}')
+                if (!windows.loaded || windows.windowsKeys) console.error("ERROR desactivar atajos")
+                windows.readSettings('{"settings":"0 0 0 1 1 1 1 1 1 1 1"}')
+                if (!windows.loaded || !windows.windowsKeys) console.error("ERROR activar atajos")
+                windows.readSettings('{"settings":"0 0 0 1 1 1 1 1 1 1 0 1"}')
+                if (!windows.flags[11] || windows.windowsKeys || windows.mode !== 0) console.error("ERROR ajuste al abrir")
+                windows.readSettings('{"settings":"0 0 0 1 1 1 1 1 1 1 0 0 1"}')
+                if (windows.flags[11] || !windows.flags[12] || windows.windowsKeys) console.error("ERROR pantalla completa independiente")
+                windows.readSettings("invalido")
+                if (!windows.busy || !windows.notice) console.error("ERROR estado de fallo")
+                windows.readSettings('{"settings":"1 0 1 1"}')
+                if (windows.busy || windows.notice || windows.mode !== 1)
+                    console.error("ERROR reintento de lectura")
+                if (keys.filterRows("Alt+Q").length || keys.filterRows("Super+F4").length
+                        || !keys.filterRows("Alt + →").length || !keys.filterRows("Win-Shift-S").length)
+                    console.error("ERROR búsqueda de combinaciones")
+                GlobalConfig.dashboard.showMedia = false
+                GlobalConfig.dashboard.showPerformance = false
+                GlobalConfig.dashboard.showWeather = false
+                if (dashboard.tabCount !== 1) console.error("ERROR última pestaña")
+                GlobalConfig.background.desktopClock.enabled = true
+                GlobalConfig.appearance.transparency.enabled = true
+                GlobalConfig.bar.workspaces.displayType = BarWorkspaceDisplay.Text
+                GlobalConfig.bar.workspaces.specialDisplayType = BarWorkspaceDisplay.Shapes
+                GlobalConfig.bar.workspaces.activeIndicator = false
+                GlobalConfig.bar.workspaces.showWindows = false
+                GlobalConfig.bar.workspaces.showWindowsOnSpecialWorkspaces = false
+                GlobalConfig.bar.statusIcons.remove(1)
+                GlobalConfig.bar.statusIcons.insert({id: "audio", enabled: true})
+                GlobalConfig.bar.popouts.activeWindow = false
+                GlobalConfig.sidebar.showOnHover = true
+                GlobalConfig.launcher.showOnHover = true
+                GlobalConfig.notifs.fullscreen = NotifsFullscreen.Off
+                GlobalConfig.notifs.expire = false
+                colours.apply(colours.palettes.find(p=>p.key === "caelestia/default"))
+                if (colours.pending) console.error("ERROR paleta activa")
+                finish.start()
+            }
+        }
+        Timer {
+            id: finish
+            interval: 550
+            onTriggered: {
+                GlobalConfig.appearance.transparency.enabled = false
+                console.info("PERSONALIZACION_OK")
+                QUIT_ACTION
+            }
+        }
+    }
+}
+'''
+def settings_fixture(conf, td, replace):
+    base = 'modules/nexus/pages/'
+    replace(base+'panels/TaskbarPanel.qml','Quickshell.screens.filter(s => s.name)', '[{name:"HDMI-A-1",width:2560,height:1440},{name:"eDP-1",width:1920,height:1080},{name:"DP-1",width:800,height:600}]')
+    replace(base+'WindowsPage.qml', 'Component.onCompleted: request(["status"])', 'Component.onCompleted: loaded = true')
+    palettes = {}
+    for path in sorted(Path('cli/src/aetheris/data/schemes').glob('*/*/*.txt'), reverse=True):
+        colours = dict(line.split() for line in path.read_text().splitlines() if line)
+        palettes.setdefault(path.parent.parent.name, {})[path.parent.name] = colours
+    (td/'palettes').write_text(json.dumps(palettes))
+    (td/'state/aetheris').mkdir(parents=True)
+    (td/'state/aetheris/scheme.json').write_text(json.dumps(dict(name="caelestia", flavour="default",mode="dark",colours=palettes['caelestia']['default'])))
+
+def probe(qml, fixture, filename, message):
+    with tempfile.TemporaryDirectory(prefix='aetheris-personalizacion-') as name:
+        td = Path(name)
+        conf = td/'probe'
+        for folder in ('assets','components','modules','services','utils','daemons'):
+            shutil.copytree(Path('shell')/folder, conf/folder)
+        def replace(rel, before, after):
+            path = conf/rel
+            src = path.read_text()
+            assert before in src, rel
+            path.write_text(src.replace(before, after))
+        base = 'modules/nexus/pages/'
+        (conf/base/'DisplayPage.qml').write_text('import QtQuick\nItem {}')
+        replace('services/NotifData.qml', 'PanelWindow {', 'Rectangle {')
+        replace('services/NotifData.qml', 'mask: Region {}', '')
+        replace('components/containers/VerticalFadeFlickable.qml','layer.enabled: true','clip: true; layer.enabled: false')
+        fixture(conf, td, replace)
+        for cmd in ('nmcli', 'hyprctl', 'ddcutil', 'brightnessctl', 'wpctl', 'pidof', 'cava', 'nvidia-smi', 'notify-send'):
+            (td/cmd).symlink_to('/usr/bin/false')
+        cmd = td/'aetheris'
+        cmd.write_text('#!/bin/sh\nif [ "$*" = "scheme list" ]; then cat "$HOME/palettes"; elif [ "$*" = "scheme list -m" ]; then echo dark; else exit 1; fi\n')
+        cmd.chmod(0o700)
+        render = len(sys.argv) > 2
+        action = 'scene.grabToImage(result=>{result.saveToFile("'+str(Path.cwd()/'tmp'/filename)+'"); Qt.quit()})' if render else 'Qt.quit()'
+        (conf/'shell.qml').write_text(qml.replace('QUIT_ACTION',action))
+        runtime = td/'run'
+        runtime.mkdir(mode=0o700)
+        env = dict(PATH=name+':/usr/bin', HOME=name, TMPDIR=name, XDG_RUNTIME_DIR=str(runtime),
+                   DBUS_SYSTEM_BUS_ADDRESS='unix:path='+name+'/no-bus', DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/no-bus',
+                   XDG_CONFIG_HOME=name+'/config', XDG_CACHE_HOME=name+'/cache', XDG_DATA_HOME=name+'/data',
+                   XDG_STATE_HOME=name+'/state', QML_IMPORT_PATH=str(plugins), QML2_IMPORT_PATH=str(plugins),
+                   LANG='es_ES.UTF-8', LC_ALL='es_ES.UTF-8', QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+        proc = subprocess.run(['qs','-p',conf/'shell.qml'], env=env, stdout=subprocess.PIPE,
+                              stderr=subprocess.STDOUT, text=True, timeout=16)
+        # No PipeWire or Wayland socket exists in the test runtime.
+        out = "\n".join(line for line in proc.stdout.splitlines() if "Failed to connect pipewire context" not in line)
+        if proc.returncode or 'PERSONALIZACION_OK' not in out or re.search('ERROR|TypeError:|ReferenceError:|SyntaxError:|Binding loop|Unable to assign|Cannot assign', out):
+            sys.exit(out[-5000:])
+        if render: print(out[-2600:])
+        print(message)
+
+if __name__ == '__main__':
+    probe(qml, settings_fixture, "extra-personalizacion-vista.png", "Personalización · carga de 20 vistas, paletas y exclusión por monitor verificadas fuera de sesión.")

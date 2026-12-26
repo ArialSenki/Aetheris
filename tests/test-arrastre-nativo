@@ -1,0 +1,185 @@
+#!/usr/bin/python -I
+"""Prueba las zonas de arrastre de Ajustes y Archivos con eventos de Qt sin Wayland."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name('test-barra-extra')))['probe']
+
+def setup(conf):
+    (conf.parent/'state/aetheris').mkdir(parents=True)
+    (conf.parent/'config/aetheris').mkdir(parents=True)
+
+    def replace(name, before, after):
+        path = conf / (name + '.qml')
+        src = path.read_text()
+        assert src.count(before) == 1, (name, before)
+        path.write_text(src.replace(before, after))
+
+    # Offscreen has no compositor. Count dispatches on the actual FloatingWindow,
+    # leaving the Qt call and all pointer arbitration intact.
+    replace('components/WindowDragArea', 'win.startSystemMove();',
+            '++win.testMoves; win.startSystemMove();')
+    factory = 'modules/nexus/WindowFactory'
+    replace(factory, '    id: root', '    id: root\n    property var latest')
+    replace(factory, 'nexusComp.createObject(parent ?? dummy, props);',
+            'latest = nexusComp.createObject(parent ?? dummy, props);')
+    replace(factory, '            id: win', '''            id: win
+            property int testMoves
+            readonly property alias view: nexus''')
+    replace('modules/nexus/Nexus', '    id: root', '''    id: root
+    readonly property alias testPages: pages
+    readonly property alias testRail: navPane
+    readonly property alias testClose: windowBtn''')
+    replace('modules/nexus/NavPane', '        id: searchField', '        id: searchField\n        objectName: "testSearch"')
+    replace('modules/nexus/NavPane', '        id: locations', '        id: locations\n        objectName: "testNavigation"')
+    replace('modules/nexus/common/PageBase', '        id: headerArea', '        id: headerArea\n        objectName: "testHeader"')
+    replace('modules/nexus/common/PageBase', '                    icon: "arrow_back"', '                    objectName: "testBack"\n                    icon: "arrow_back"')
+    replace('components/filedialog/FileDialog', '        id: root', '        id: root\n        property int testMoves')
+    replace('components/filedialog/FileDialog', '                HeaderBar {', '                HeaderBar {\n                    objectName: "testPath"')
+    replace('components/filedialog/FileDialog', '            Sidebar {', '            Sidebar {\n                objectName: "testPlaces"')
+    replace('components/filedialog/HeaderBar', '                id: upIcon', '                id: upIcon\n                objectName: "testUp"')
+
+source = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import qs.components.filedialog as Files
+import qs.modules.nexus as Settings
+ShellRoot {
+    id: harness
+    Files.FileDialog { id: files; cwd: ["Home", "Documents"] }
+    Window {
+        visible: true
+        width: 40; height: 40
+        TestCase {
+            id: qt
+            name: "Arrastre"
+            when: windowShown
+            function test_ready() {}
+        }
+    }
+    Timer {
+        id: run
+        property int step
+        property int retries
+        property var first
+        property var second
+        property real contentStart
+        interval: 180; repeat: true; running: true
+        function check(ok, label) {
+            if (!ok) {
+                console.error("FALLO", step, label)
+                stop()
+                Qt.quit()
+            }
+        }
+        function drag(win, item, x, y, expected, label, dx=42, dy=3, button=Qt.LeftButton) {
+            const count = win.testMoves
+            const pt = item.mapToItem(win.contentItem,x,y)
+            const surface = win.contentItem
+            qt.mousePress(surface, pt.x, pt.y, button, Qt.NoModifier, 0)
+            qt.mouseMove(surface, pt.x+dx/2, pt.y+dy/2, 0, button)
+            qt.mouseMove(surface, pt.x+dx, pt.y+dy, 0, button)
+            qt.mouseRelease(surface, pt.x+dx, pt.y+dy, button, Qt.NoModifier, 0)
+            check(win.testMoves - count === expected, label + " " + pt + " movimientos: " + (win.testMoves - count))
+        }
+        function click(win, item) {
+            const pt=item.mapToItem(win.contentItem, item.width/2, item.height/2)
+            qt.mouseClick(win.contentItem,pt.x,pt.y)
+        }
+        function page(win) { return win?.view?.testPages?.currentItem?.currentItem }
+        function header(win) { return qt.findChild(page(win), "testHeader") }
+        onTriggered: {
+            if (++retries>30) { check(false,"tiempo de carga"); return }
+            switch (step) {
+            case 0:
+                Settings.WindowFactory.create(null, {initialPage:7})
+                first=Settings.WindowFactory.latest
+                break
+            case 1: {
+                if (!page(first) || !header(first)?.height) return
+                const ui=first.view, h=header(first)
+                drag(first,ui,15,7,1,"margen superior izquierdo")
+                drag(first,ui,ui.width/2,10,1,"margen central")
+                drag(first,ui,ui.width-65,8,1,"margen derecho",-39,18)
+                drag(first,ui,ui.testRail.x+ui.testRail.width+5,37,1,"hueco lateral")
+                drag(first,h,15,22,1,"icono")
+                drag(first,h,92,18,1,"título")
+                drag(first,h,h.width-5,24,1,"extremo del título",-35,2)
+                drag(first,h,110,23,0,"clic sin arrastre",1,1)
+                drag(first,h,110,23,0,"botón derecho",40,1,Qt.RightButton)
+                drag(first,ui.testClose,10,10,0,"no interceptar cerrar",-62,48)
+                const search=qt.findChild(ui,"testSearch")
+                search.text="configuracion"
+                search.forceActiveFocus()
+                drag(first,search,search.leftPadding+4,search.height/2,0,"campo de búsqueda",75,0)
+                check(search.selectedText.length>0, "selección en la búsqueda")
+                search.clear()
+                const list=qt.findChild(ui,"testNavigation")
+                drag(first,list,list.width/2,11,0,"desplazamiento de categorías",0,-60)
+                ui.nState.openSubPage(3)
+                break
+            }
+            case 2: {
+                if (first.view.testPages.currentItem?.busy || !page(first)?.isSubPage || !qt.findChild(page(first),"testBack")) return
+                const h=header(first), back=qt.findChild(page(first),"testBack")
+                drag(first,h,98,22,1,"título de subpágina")
+                drag(first,back,15,17,0,"no interceptar volver",68,13)
+                const scroll=page(first).flickable
+                contentStart=scroll.contentY
+                const pt=scroll.mapToItem(first.contentItem,scroll.width/2,125)
+                qt.mouseWheel(first.contentItem,pt.x,pt.y,0,-240)
+                break
+            }
+            case 3: {
+                check(page(first).flickable.contentY>contentStart, "desplazamiento de página")
+                click(first,qt.findChild(page(first),"testBack"))
+                Settings.WindowFactory.create(null, {initialPage:7})
+                second=Settings.WindowFactory.latest
+                second.implicitWidth=1640
+                break
+            }
+            case 4: {
+                if (first.view.testPages.currentItem?.busy || !page(second) || !header(second)?.height) return
+                check(!page(first).isSubPage,"volver a página principal")
+                const count=first.testMoves
+                check(second.view.width>1400,"ventana ancha")
+                drag(second,second.view.testPages,6,26,1,"margen en ventana ancha")
+                drag(second,header(second),86,18,1,"ventana de origen")
+                check(first.testMoves===count,"no mover otra ventana")
+                second.view.nState.isWindow=false
+                drag(second,header(second),86,18,0,"título de panel integrado")
+                drag(second,second.view,100,8,0,"margen de panel integrado")
+                second.view.nState.screen=null
+                check(second.view.implicitHeight>0,"desconexión de monitor")
+                files.open()
+                break
+            }
+            case 5: {
+                if (!files.item?.visible) return
+                const dialog=files.item
+                const path=qt.findChild(dialog.contentItem,"testPath")
+                const places=qt.findChild(dialog.contentItem,"testPlaces")
+                if (!path?.width || !places?.width) return
+                drag(dialog,path,path.width-140,path.height/2,1,"espacio libre de ruta")
+                drag(dialog,places,places.width/2,20,1,"título de archivos")
+                const up=qt.findChild(path,"testUp")
+                drag(dialog,up,up.width/2,up.height/2,0,"no interceptar carpeta superior",90,42)
+                click(dialog,up)
+                check(dialog.cwd.length===1,"abrir carpeta superior")
+                console.info("OK_ARRASTRE")
+                stop()
+                Qt.quit()
+                return
+            }
+            }
+            ++step
+        }
+    }
+}
+'''
+
+output = probe(source,'OK_ARRASTRE',setup)
+if 'Unable to assign' in output:
+    raise SystemExit(output)
+print('Arrastre nativo · cabeceras, subpáginas, búsqueda, foco, botones, desplazamiento y selector de archivos verificados en Qt aislado.')

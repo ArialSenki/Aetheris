@@ -1,0 +1,44 @@
+#!/usr/bin/python -I
+from pathlib import Path as P
+import os,json,subprocess as sp,runpy
+os.chdir(P(__file__).resolve().parents[1])
+p=P('stage/share/aetheris/shell')
+v=runpy.run_path('tests/test-ui')
+src=v['PROBE'].replace('ShellRoot {','''import qs.modules.nexus.pages
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 4; screen: Quickshell.screens[0]}
+    property DisplayPage display: DisplayPage { nState: harness.state; width: 680; height: 630 }
+''')
+data=[{'name': 'HDMI-A-1', 'desc': 'HDMI-A-1', 'modes': ['2560x1440@59.95', '2560x1440@239.97', '2560x1440@164.96', '2560x1440@144.00', '2560x1440@120.00'], 'mode': '2560x1440@239.97', 'scale': 1, 'rotation': 0, 'pos': '1920x0', 'vrr': 0, 'cap': True, 'mirror': 'none'}, {'name': 'eDP-1', 'desc': 'eDP-1', 'modes': ['1920x1080@60.06', '1920x1080@144.06'], 'mode': '1920x1080@144.06', 'scale': 1, 'rotation': 0, 'pos': '0x0', 'vrr': 0, 'cap': True, 'mirror': 'none'}]
+q=src.replace('const result = {','''
+            const display=harness.display;
+            display.screens=DATA;
+            display.select(display.screens.find(m=>m.name==="HDMI-A-1"));
+            const item=display.diagram.items[0];
+            const snap=display.nearestEdge(item,-10,400,-2560,-95,65);
+            if (snap.side!=="left" || snap.align!=="offset:-95") console.error("ERROR",JSON.stringify(snap));
+            display.dropScreen(item,snap);
+            if (display.diagram.items[0].x!==-2560 || display.diagram.items[0].y!==-95) console.error("ERROR offset");
+            display.discard();
+            const top=display.nearestEdge(item,800,-100,-320,-1440,60);
+            if (top.side!=="above" || top.align!=="center") console.error("ERROR top");
+            display.primary="HDMI-A-1";
+            if (!display.dirty || display.effectivePrimary!=="HDMI-A-1") console.error("ERROR primary");
+            display.discard();
+            if (display.dirty) console.error("ERROR discard");
+            const counts=[display.diagram.items.length,display.reference,display.rates.length];
+            display.side="above";
+            display.alignment="center";
+            counts.push(display.diagram.h);
+            display.side="mirror";
+            counts.push(display.diagram.items.length);
+            display.side="left";
+            display.rotationIndex=1;
+            counts.push(display.diagram.w);
+            display.select(display.screens.find(m=>m.name==="eDP-1"));
+            counts.push(display.rates.length);
+            if (JSON.stringify(counts)!==JSON.stringify([2,"eDP-1",5,2520,1,3360,2])) console.error("ERROR",JSON.stringify(counts));
+            const result = {'''.replace('DATA',json.dumps(data)))
+v['probe'].__globals__['PROBE']=q
+v['probe'](p.resolve(),[P('stage').resolve()/'lib/qt6/qml'],'1.0.0')

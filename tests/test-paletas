@@ -1,0 +1,25 @@
+#!/usr/bin/python -I
+"""Comprueba que cada vista previa utiliza sus propios parámetros sin guardar el tema."""
+import json, os, shutil, subprocess, sys, tempfile
+from pathlib import Path
+base=Path(__file__).resolve().parents[1]
+launcher=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else base/'stage/bin/aetheris'
+with tempfile.TemporaryDirectory() as d:
+    env=dict(os.environ, HOME=d, XDG_STATE_HOME=d+'/state', XDG_CONFIG_HOME=d+'/config',
+             XDG_DATA_HOME=d+'/data', XDG_CACHE_HOME=d+'/cache', HYPRLAND_INSTANCE_SIGNATURE='')
+    state=Path(d)/'state/aetheris'
+    (state/'wallpaper').mkdir(parents=True)
+    thumb=state/'wallpaper/thumbnail.jpg'
+    subprocess.run(['ffmpeg','-loglevel','error','-f','lavfi','-i','color=c=teal:s=128x80','-frames:v','1',str(thumb)],check=True,timeout=10)
+    def palette(active,flavour):
+        original=json.dumps(dict(name=active,flavour=flavour,mode='dark',variant='tonalspot',colours={}))
+        (state/'scheme.json').write_text(original)
+        output=json.loads(subprocess.check_output([launcher,'scheme','list'],env=env,timeout=12))
+        assert (state/'scheme.json').read_text()==original, 'la consulta modificó el esquema activo'
+        return output['dynamic']
+    colours=palette('caelestia','default')
+    assert colours['default']['surface'] != colours['hard']['surface'], 'muestras de color duplicadas'
+    assert palette('dynamic','hard') == colours, 'la paleta activa contamina la vista previa'
+    thumb.write_bytes(b'prueba sin pixeles')
+    assert not palette('caelestia','default'), 'no se debe inventar una paleta para una miniatura ilegible'
+print('OK · Dos muestras dinámicas distintas, sin cambios de tema ni dependencia de la paleta activa.')

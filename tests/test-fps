@@ -1,0 +1,69 @@
+#!/usr/bin/python -I
+"""Verifica el limitador y el complemento de Proton en un perfil desechable."""
+import json, os, runpy, tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+root=Path(__file__).resolve().parents[1]/'mantenimiento'
+with tempfile.TemporaryDirectory() as td, patch.dict(os.environ, {'HOME':td,'SteamAppId':'12345','AETHERIS_SESSION':'test'},clear=True):
+    f=runpy.run_path(str(root/'fps.py'))
+    cache=f['CACHE']; config=f['CONFIG']
+    config.parent.mkdir(parents=True)
+    cache.mkdir(parents=True)
+    config.write_text('{"enabled":true,"fps":30,"delay":800}')
+    f['STATUS'].write_text('{}')
+    assert f['preferences']()==(True,30,.8)
+    for name in ('Proton - Experimental','Proton 11'):
+        p=f['STEAM']/name
+        p.mkdir(parents=True)
+        for file in ('proton','user_settings.sample.py'): (p/file).touch()
+    custom=p/'user_settings.py';custom.write_text('user_settings={"existing":"1"}')
+    assert f['integration'](True)==(1,1)
+    hook=f['STEAM']/'Proton - Experimental/user_settings.py'
+    opts=runpy.run_path(str(hook))['user_settings']
+    assert opts['MANGOHUD']=='1'
+    path=Path(opts['MANGOHUD_CONFIGFILE'])
+    assert path==cache/'12345.conf'
+    ino=path.stat().st_ino
+    once=cache/'12345.sample.exe.skip-once'
+    once.touch()
+    def launch(appid='12345', verb='waitforexitandrun', exe='Sample.exe'):
+        with patch.dict(os.environ, {'SteamAppId':appid}), patch('sys.argv',['proton',verb,'/Games/'+exe]):
+            return runpy.run_path(str(hook))['user_settings']
+    arc_disabled={'DISABLE_MANGOHUD':'1'}
+    for _ in range(2):
+        assert launch('1808500',exe='PioneerGame.exe')==arc_disabled
+        assert launch('1808500',verb='run',exe='Launcher.exe')==arc_disabled
+    with patch.dict(os.environ, {'MANGOHUD':'1'}):
+        assert launch('1808500')==arc_disabled
+    assert not (cache/'1808500.conf').exists()
+    assert launch('1234')['MANGOHUD']=='1' and once.exists()
+    assert launch(verb='runinprefix')['MANGOHUD']=='1' and once.exists()
+    assert launch(exe='setup.exe')['MANGOHUD']=='1' and once.exists()
+    with patch.dict(os.environ, {'MANGOHUD':'1'}):
+        assert launch()=={} and once.exists()
+    assert launch()=={} and not once.exists()
+    assert launch()==opts and path.stat().st_ino==ino
+    def limit():return int(path.read_text().split('fps_limit=')[1])
+    app='12345'
+    wnd=[dict(pid=3,mapped=True,focusHistoryID=0),dict(pid=7,mapped=True,focusHistoryID=1)]
+    assert f['classify'](wnd,lambda pid:app)==({app},{app})
+    wnd[0]['hidden']=True
+    assert f['classify'](wnd,lambda pid:app)==({app},set())
+    g=f['Governor']()
+    def change(t,focus,expected,cap=30):
+        g.update(t,{app},{app} if focus else set(),cap,.8)
+        assert limit()==expected and path.stat().st_ino==ino
+    change(0,True,0);change(1,False,0);change(1.7,True,0)
+    change(2,False,0);change(2.81,False,30);change(3,False,45,45);change(3.1,True,0)
+    change(4,False,0);change(5,False,30)
+    g.update(6,set(),set(),30,.8)
+    assert limit()==0
+    f['apply'](app,60);f['release']();assert limit()==0
+    config.write_text('{"enabled":true,"fps":0}')
+    assert f['preferences']()[0] is False
+    config.write_text('{"enabled":false}')
+    assert runpy.run_path(str(hook))['user_settings']=={}
+    assert f['integration'](False)==(0,1) and not hook.exists()
+    assert custom.read_text()=='user_settings={"existing":"1"}'
+print('FPS · foco, retardo, restauración, cierre, perfiles independientes y reversión correctos.')

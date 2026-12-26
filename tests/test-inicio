@@ -1,0 +1,222 @@
+#!/usr/bin/python -I
+"""Prueba de integración de Inicio con ratón y teclado. Nunca ejecuta las fichas."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name('test-barra-extra')))['probe']
+
+def setup(conf):
+    tmp = conf.parent
+    (tmp/'config/aetheris').mkdir(parents=True)
+    (tmp/'config/aetheris/launcher.json').write_text('{"rows":1,"future":71}')
+    (tmp/'state/aetheris').mkdir(parents=True)
+    # Instrumentar únicamente la copia para inspeccionar la ventana de Ajustes.
+    factory = conf/'modules/nexus/WindowFactory.qml'
+    factory.write_text(factory.read_text().replace('    id: root', '    id: root\n    property var latest')
+        .replace('nexusComp.createObject(parent ?? dummy, props);', 'latest = nexusComp.createObject(parent ?? dummy, props);'))
+    apps = tmp/'data/applications'
+    apps.mkdir(parents=True)
+    for i, name in enumerate(['Archivos','Brave','Ajustes de Aetheris','Terminal','Steam','Música','Imágenes','Diario']):
+        (apps/f'ejemplo{i}.desktop').write_text(f"[Desktop Entry]\nType=Application\nName={name}\nExec=/usr/bin/false\nKeywords=ejemplo{i};\n")
+    file = conf/'modules/launcher/services/Apps.qml'
+    src = file.read_text()
+    # Bloquea también las aplicaciones de /usr/share, aunque fallen las aserciones.
+    start, end = src.index('        appDb.incrementFrequency'), src.index('    function search(')
+    file.write_text(src[:start]+'        console.error("FALLO ejecución inesperada");\n    }\n'+src[end:])
+
+source = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Io
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.modules.launcher as Launch
+import qs.modules.launcher.services as LS
+import qs.services
+import qs.modules.bar.components as Tasks
+import qs.modules.nexus as Settings
+ShellRoot {
+    id: root
+    ScreenState { id: state; modelData: Quickshell.screens[0]; launcher: true }
+    FileView { id: saved; path: Quickshell.env("XDG_CONFIG_HOME")+"/aetheris/launcher.json" }
+    Window {
+        visible: true; width: 690; height: 800
+        Item {
+            id: scene; anchors.fill: parent
+            Launch.Content {
+                id: launcher
+                anchors.centerIn: parent
+                screenState: state; maxHeight: 744; maxWidth: 644
+                panels: ({bar: {implicitWidth: 60}, popouts: {hasCurrent:false}, utilities: {shouldBeActive:false}})
+            }
+        }
+        TestCase {
+            id: checks; name: "Inicio"; when: windowShown
+            function test_order() {}
+        }
+        Timer {
+            property int step: 0
+            property var ids: Array.from({length:8},(_,i) => "ejemplo" + i)
+            property var field
+            function check(ok, msg) {
+                if (!ok) { console.error("FALLO",step,msg); stop(); Qt.quit(); }
+            }
+            function click(item, button=Qt.LeftButton) {
+                if (!item || !item.visible || !item.enabled) {check(false,"oculto " + item); return;}
+                const pt=item.mapToItem(scene,item.width/2,item.height/2);
+                checks.mouseClick(scene,pt.x,pt.y,button);
+            }
+            function find(name) {return checks.findChild(launcher,name);}
+            function ctrl(key) {checks.keyClick(key,Qt.ControlModifier);}
+            interval: 280; running: true; repeat: true
+            onTriggered: {
+                if (step === 0 && !LS.Apps.ranked.length) return;
+                const home=launcher.home;
+                const lib=find("startLibrary");
+                switch(step) {
+                case 0:
+                    field=find("launcherSearch");
+                    check(StartMenu.writable && StartMenu.options.future===71 && home?.suggest && home.showGrid,"carga sin favoritos");
+                    check(home.shortcuts.length>0 && StartMenu.pins.length===0,"sugerencias independientes");
+                    GlobalConfig.launcher.favouriteApps=ids;
+                    break;
+                case 1:
+                    check(home.selected.id===ids[0] && home.pageCount===2, "página 1");
+                    click(find("startEdit"));
+                    break;
+                case 2:
+                    check(launcher.editing && field.activeFocus, "edición");
+                    click(find("startTile1"));
+                    break;
+                case 3:
+                    check(home.ordering && home.selected.id===ids[1], "selección");
+                    ctrl(Qt.Key_Left);
+                    check(StartMenu.pins[0].id===ids[1] && home.selected.id===ids[1], "mover con teclado");
+                    click(find("startMoveNext"));
+                    break;
+                case 4:
+                    check(StartMenu.pins[1].id===ids[1],"mover con ratón");
+                    click(checks.findChild(find("startTile1"),"startUnpin"));
+                    break;
+                case 5:
+                    check(!StartMenu.favourites.includes(ids[1]) && StartMenu.pins.length===7,"desanclar");
+                    field.text="ejemplo1";
+                    break;
+                case 6:
+                    check(home.results.length===1 && home.selected?.id===ids[1], "filtro");
+                    click(checks.findChild(lib.currentItem,"startTaskPin"));
+                    check(Tasks.TaskPins.ids.includes(ids[1]) && !StartMenu.favourites.includes(ids[1]), "barra e Inicio independientes")
+                    click(checks.findChild(lib.currentItem,"startTaskPin"));
+                    check(!Tasks.TaskPins.ids.includes(ids[1]), "desanclar de la barra")
+                    click(checks.findChild(lib.currentItem,"startPin"));
+                    break;
+                case 7:
+                    check(StartMenu.pins.length===8 && home.page===1, "anclada en segunda página");
+                    click(checks.findChild(lib.currentItem,"startHide"));
+                    break;
+                case 8:
+                    check(StartMenu.hiddenApps.length===1 && StartMenu.pins.length===7 && !LS.Apps.ranked.some(a=>a.id===ids[1]), "oculta");
+                    click(find("startHidden"));
+                    break;
+                case 9:
+                    check(home.hiddenOnly && home.selected?.id===ids[1],"ver ocultas");
+                    checks.keyClick(Qt.Key_Return);
+                    break;
+                case 10:
+                    check(StartMenu.pins[7]?.id===ids[1] && !StartMenu.hiddenApps.length, "recuperar orden");
+                    click(find("startHidden"));
+                    field.text="musica";
+                    break;
+                case 11:
+                    check(home.results.some(a=>a.id===ids[5]), "acentos");
+                    field.text="ejemplo5";
+                    ctrl(Qt.Key_H);
+                    check(StartMenu.hidden.includes(ids[5]), "Ctrl+H");
+                    StartMenu.toggleHidden(StartMenu.hiddenApps[0].app);
+                    checks.keyClick(Qt.Key_Escape);
+                    break;
+                case 12:
+                    check(!launcher.editing && !field.text && state.launcher, "Esc vuelve a Inicio");
+                    click(find("startTile0"), Qt.RightButton);
+                    check(StartMenu.pins.length===7 && state.launcher,"clic derecho");
+                    checks.keyClick(Qt.Key_Down);
+                    check(!home.inGrid && home.selected,"flechas");
+                    ctrl(Qt.Key_D);
+                    check(StartMenu.pins.length===8,"Ctrl+D");
+                    field.text="musica";
+                    break;
+                case 13:
+                    check(!home && find("launcherAppList")?.currentItem?.modelData?.id===ids[5],"búsqueda");
+                    ctrl(Qt.Key_E);
+                    break;
+                case 14:
+                    check(launcher.editing && !field.text,"Ctrl+E");
+                    field.text="pruebaSinResultados001";
+                    break;
+                case 15:
+                    check(!home.results.length && !home.selected,"sin resultados");
+                    checks.keyClick(Qt.Key_Return);
+                    check(state.launcher,"Intro vacío");
+                    ctrl(Qt.Key_2);
+                    break;
+                case 16:
+                    check(!launcher.editing && launcher.category===1, "acciones");
+                    ctrl(Qt.Key_1);
+                    StartMenu.setOption("rows",2);
+                    StartMenu.setOption("alphabetical",true);
+                    StartMenu.setOption("descriptions",false);
+                    break;
+                case 17:
+                    check(home && home.capacity===12 && home.pageCount===1,"dos filas");
+                    launcher.maxWidth=398; launcher.maxHeight=542;
+                    saved.reload();
+                    break;
+                case 18: {
+                    check(home.columns===3 && home.rows===1 && launcher.height<=542 && launcher.width<=398, "compacto");
+                    const data=JSON.parse(saved.text());
+                    check(data.rows===2 && data.alphabetical && !data.descriptions && data.future===71,"persistencia");
+                    GlobalConfig.launcher.favouriteApps=["^ejemplo[0-2]$","no-instalada"];
+                    check(StartMenu.pins.length===3 && !StartMenu.togglePin(StartMenu.pins[0]),"reglas y ausentes");
+                    StartMenu.setOption("home",false);
+                    break;
+                }
+                case 19:
+                    check(!home && find("launcherAppList"), "lista clásica");
+                    StartMenu.setOption("home",true);
+                    GlobalConfig.launcher.favouriteApps=[];
+                    StartMenu.setOption("suggestions",false);
+                    break;
+                case 20:
+                    check(home && !home.showGrid && home.results.length, "sin sugerencias");
+                    checks.keyClick(Qt.Key_Escape);
+                    check(!state.launcher,"cerrar");
+                    state.launcher=true;
+                    click(find("startSettings"));
+                    interval=800;
+                    break;
+                case 21: {
+                    const content=Settings.WindowFactory.latest?.contentItem;
+                    const manage=content && checks.findChild(content,"startManageApps");
+                    check(!!manage && manage.visible && !state.launcher, "enlace a Ajustes");
+                    if (manage) manage.activate();
+                    break;
+                }
+                case 22: {
+                    const page=checks.findChild(Settings.WindowFactory.latest.contentItem,"PageContainer").parent.currentItem;
+                    check(page?.sectionIndex===8 && page.depth===2 && !!page.currentItem?.library,"gestionar aplicaciones");
+                    break;
+                }
+                case 23:
+                    console.info("OK_INICIO");
+                    stop(); Qt.quit(); return;
+                }
+                step++;
+            }
+        }
+    }
+}'''
+if __name__ == '__main__':
+    probe(source,'OK_INICIO',setup)
+    print("Inicio verificado en Qt aislado con ratón y teclado, accesos, orden, ocultas, búsqueda, categorías, tamaños y persistencia.")

@@ -1,0 +1,156 @@
+#!/usr/bin/python -I
+"""Prueba las vistas y el guardado IPv4 sin conectarse a la sesión ni a NetworkManager."""
+from pathlib import Path
+import os, re, shutil, subprocess, sys, tempfile
+
+os.chdir(Path(__file__).resolve().parents[1])
+plugins = Path(sys.argv[1] if len(sys.argv) > 1 else 'stage/lib/qt6/qml').resolve()
+if not (plugins/'Caelestia/qmldir').is_file():
+    sys.exit('Indica la ruta de los módulos QML de Aetheris.')
+qml = r'''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.modules.nexus
+import qs.modules.nexus.common
+import qs.modules.nexus.pages
+import qs.modules.nexus.pages.apps
+import qs.modules.nexus.pages.audio
+import qs.modules.nexus.pages.bluetooth
+import qs.modules.nexus.pages.network
+import qs.services
+
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 1}
+    property real movedTo: -1
+    function check(ok, label) { if (!ok) console.error("ERROR", label) }
+    Window {
+        visible: true
+        width: 380; height: 680
+        Item {
+            anchors.fill: parent
+            AllApps { id: apps; anchors.fill: parent; nState: harness.state }
+            AppsPage { anchors.fill: parent; nState: harness.state }
+            BluetoothPage { anchors.fill: parent; nState: harness.state }
+            BluetoothPairing { anchors.fill: parent; nState: harness.state }
+            BtDeviceInfo { anchors.fill: parent; nState: harness.state }
+            NetworkPage { anchors.fill: parent; nState: harness.state }
+            AddNetworkPage { anchors.fill: parent; nState: harness.state }
+            AddVpnPage { anchors.fill: parent; nState: harness.state }
+            AllNetworksPage { id: networks; anchors.fill: parent; nState: harness.state }
+            SavedNetworksPage { anchors.fill: parent; nState: harness.state }
+            NetworkDetailPage { anchors.fill: parent; nState: harness.state }
+            EthernetDetailPage { anchors.fill: parent; nState: harness.state }
+            SliderRow { id: volume; width: 360; icon: "volume_up"; value: 1.3; increment: 0.1; maximum: 1.35; onMoved: v => harness.movedTo = v }
+            SliderRow { id: light; width: 360; icon: "brightness_6"; value: 0.96; increment: 0.1; onMoved: v => harness.movedTo = v }
+            Ipv4Editor { id: editor; width: 360; profile: "test"; byUuid: true }
+            property Component audioPage: Component { AudioPage { nState: harness.state } }
+            property Component mixer: Component { AppVolumes { nState: harness.state } }
+        }
+        Timer {
+            interval: 450; running: true
+            onTriggered: {
+                harness.check(editor.editable && !editor.changed && !editor.saving, "carga del perfil")
+                editor.ipMethod = "manual"
+                editor.save()
+                harness.check(Nmcli.calls.length === 0, "dirección vacía")
+                editor.ipMethod = "auto-dns"
+                editor.save()
+                harness.check(Nmcli.calls.length === 0, "DNS vacío")
+                editor.reset()
+                harness.check(!editor.changed, "restaurar")
+                editor.testAddress = "192.0.2.1/24"
+                editor.ipMethod = "manual"
+                editor.save()
+                harness.check(!editor.changed && !editor.failed && Nmcli.calls.length === 1, "guardar sin activar")
+                harness.check(Nmcli.calls[0].slice(0,4).join(" ") === "connection modify uuid test", "UUID")
+                Nmcli.activeDevices = "other:en0\ntest:wl0\n"
+                editor.ipMethod = "auto"
+                editor.save()
+                harness.check(!editor.changed && !editor.failed && Nmcli.calls[2].join(" ") === "device reapply wl0", "perfil activo")
+                Nmcli.canReapply = false
+                editor.ipMethod = "manual"
+                editor.testAddress = "192.0.2.2/24"
+                editor.save()
+                harness.check(editor.failed && !editor.changed && editor.notice.includes("guardado"), "error al reaplicar")
+                Nmcli.canModify = false
+                editor.ipMethod = "auto"
+                editor.save()
+                harness.check(editor.failed && editor.changed && Nmcli.calls.length === 6, "error de guardado")
+                harness.check(!Nmcli.calls.some(c => c.includes("up")), "no conectar al guardar")
+                volume.adjust(1)
+                harness.check(harness.movedTo === 1.35, "volumen máximo")
+                light.adjust(1)
+                harness.check(harness.movedTo === 1, "brillo")
+                apps.queryInput = "editor aetheris"
+                harness.check(apps.numResults === 1, "búsqueda sin tildes")
+                apps.queryInput = "sin-resultados"
+                harness.check(apps.numResults === 0, "búsqueda vacía")
+                harness.check(networks.testList.list.count === 2, "puntos de acceso simulados")
+                networks.filters[4].filterState = 1
+                harness.check(networks.testList.list.count === 1 && networks.testList.model.values[0].ssid === "Casa", "solo 6 GHz")
+                networks.filters[2].filterState = 1
+                harness.check(networks.testList.list.count === 2, "5 y 6 GHz")
+                networks.filters[4].filterState = 2
+                harness.check(networks.testList.list.count === 1 && networks.testList.model.values[0].ssid === "Patio", "excluir 6 GHz")
+                console.info("DISPOSITIVOS_OK")
+                Qt.quit()
+            }
+        }
+    }
+}
+'''
+with tempfile.TemporaryDirectory(prefix='aetheris-dispositivos-') as name:
+    td = Path(name)
+    conf = td/'probe'
+    for folder in ('assets', 'components', 'modules', 'services', 'utils', 'daemons'):
+        shutil.copytree(Path('shell')/folder, conf/folder)
+    def replace(rel, before, after):
+        path = conf/rel
+        src = path.read_text()
+        assert before in src, rel
+        path.write_text(src.replace(before, after, 1))
+    replace('services/NotifData.qml', 'PanelWindow {', 'Rectangle {')
+    replace('services/NotifData.qml', 'mask: Region {}', '')
+    replace('services/Nmcli.qml', '        const proc = commandProc.createObject(root);', r'''
+        if (args.includes(root.networkDetailFields)) {
+            callback({success:true,output:"no:66:6250:Casa:00:WPA3\nno:53:5180:Patio:01:WPA3\n"})
+        } else if (args.includes("connection.uuid,ipv4.method,ipv4.addresses,ipv4.gateway,ipv4.dns,ipv4.ignore-auto-dns,connection.autoconnect")) {
+            callback({success:true,output:"connection.uuid:test\nipv4.method:auto\n"})
+        } else if (args.includes("--active")) {
+            callback({success:true,output:root.activeDevices})
+        } else if (args[1] === "modify" || args[1] === "reapply" || args[1] === "up") {
+            root.calls.push(args)
+            callback({success:args[1] === "modify" ? root.canModify : root.canReapply})
+        }
+        return;
+        const proc = commandProc.createObject(root);''')
+    replace('services/Nmcli.qml', '    id: root', '''    id: root
+    property var calls: []
+    property string activeDevices: "other:en0"
+    property bool canModify: true
+    property bool canReapply: true''')
+    replace('modules/nexus/pages/network/AllNetworksPage.qml','    id: root','    id: root\n    readonly property alias testList: networkList')
+    replace('modules/nexus/pages/network/Ipv4Editor.qml','    id: root','    id: root\n    property alias testAddress: addressField.text')
+    replace('modules/nexus/pages/apps/AllApps.qml','    id: root','    id: root\n    property alias queryInput: search.text\n    property alias numResults: list.count')
+    for cmd in ('nmcli', 'hyprctl', 'aetheris', 'ddcutil', 'brightnessctl', 'wpctl', 'ping', 'ip'):
+        (td/cmd).symlink_to('/usr/bin/false')
+    (conf/'shell.qml').write_text(qml)
+    runtime = td/'run'
+    runtime.mkdir(mode=0o700)
+    (td/'data/applications').mkdir(parents=True)
+    (td/'data/applications/test.desktop').write_text('[Desktop Entry]\nType=Application\nName=Éditor Aetheris\nExec=/usr/bin/false\n')
+    env = dict(PATH=name+':/usr/bin', HOME=name, TMPDIR=name, XDG_RUNTIME_DIR=str(runtime),
+               DBUS_SYSTEM_BUS_ADDRESS='unix:path='+name+'/no-bus', DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/no-bus',
+               XDG_CONFIG_HOME=name+'/config', XDG_CACHE_HOME=name+'/cache', XDG_DATA_HOME=name+'/data',
+               XDG_STATE_HOME=name+'/state', QML_IMPORT_PATH=str(plugins), QML2_IMPORT_PATH=str(plugins),
+               LANG='es_ES.UTF-8', LC_ALL='es_ES.UTF-8', QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software')
+    with (td/'out').open('w+') as log:
+        proc = subprocess.run(['qs','-p',conf/'shell.qml'], env=env, stdout=log,
+                              stderr=subprocess.STDOUT, text=True, timeout=16)
+        log.seek(0)
+        out = log.read()
+    if proc.returncode or 'DISPOSITIVOS_OK' not in out or re.search('ERROR|TypeError:|ReferenceError:|SyntaxError:|Binding loop|Unable to assign|Cannot assign', out):
+        sys.exit(out[-5000:])
+    print('Dispositivos · IPv4, perfiles activos e inactivos, validación, límites de audio y brillo, biblioteca y filtros verificados.')

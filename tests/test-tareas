@@ -1,0 +1,131 @@
+#!/usr/bin/python -I
+"""Two logical outputs, fake desktop entries and windows in an isolated Quickshell."""
+from pathlib import Path
+import runpy
+
+base=runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))
+source=base['PROBE'].split('    Timer {')[0].replace('import qs.components', '''import qs.components
+import qs.modules.bar.components
+import qs.services
+import qs.utils
+import Quickshell.Io
+import QtTest''')+"""
+    FileView { id: saved; printErrors: false }
+    property int step: 0
+    property var mock: []
+    function fixture(cls, i, output=0, ws="1") {
+        return {class: cls, title: cls + " · " + i, monitor:output, mapped:true, hidden:false, acceptsInput:true,
+                address:"0x" + i, pid:100+i, stableId:"abc"+i, workspace:{name:ws,id:1}, tags:[]}
+    }
+    Timer {
+        interval: 200
+        running: true
+        repeat: true
+        onTriggered: {
+            if (++root.step > 45) {
+                console.error("FALLO", "tiempo")
+                return Qt.quit();
+            }
+            const tasks = root.entry("tasks")?.item
+            const button = name => tasks.items.children.find(c => c.modelData===name)
+            const a = "app:pruebauno", b = "app:pruebados"
+            if (root.step===1) {
+                root.require(!!tasks && TaskPins.writable, "tareas y fichero")
+                root.require(TaskPins.applications.has("pruebauno"), "escritorio aislado")
+                const idle = root.fixture("pruebauno", 12, 1, "special:aetheris-min-1-0")
+                idle.acceptsInput = false
+                const modal = root.fixture("pruebauno", 16)
+                modal.tags = ["aetheris-mo2-dialog"]
+                const popup = root.fixture("pruebauno", 17)
+                popup.tags = ["xwl_popup*"]
+                const toast = root.fixture("steam", 18)
+                toast.title = "notificationtoasts_55"
+                const hidden = root.fixture("pruebauno", 19)
+                hidden.hidden = true
+                root.mock = [root.fixture("pruebauno",11), idle, root.fixture("pruebados",13),
+                        root.fixture("pruebados",14,1,"2"), modal, popup, toast, hidden]
+                const other = tasks.collect(root.mock,1,new Map([["1",0]]),"0x11")
+                root.require(other.size===1 && other.get(b)?.windows.length===1, "aislamiento del segundo monitor")
+                tasks.mock = root.mock
+            } else if (root.step===2) {
+                root.require(tasks.keys.join(",")===a+","+b,"agrupación")
+                const icon=button(a)
+                root.require(icon?.windows?.length===2 && icon.windows[1].minimized && icon.focused, "activa y minimizada")
+                root.require(button(b)?.windows.length===1,"sin duplicados")
+                root.require(root.entry("tasks").height>0 && icon.width>0, "geometría")
+                bar.checkPopout(icon.mapToItem(bar,0,icon.height/2).y)
+                root.require(pop.task===icon && pop.hasCurrent && pop.currentName==="task", "vista previa al pasar")
+            } else if (root.step===3) {
+                root.require(pop.current?.objectName==="taskPreview", "contenido")
+                root.require(pop.current?.windows?.length===2 && pop.current?.implicitHeight>80, "vista previa de grupo")
+                button(b).togglePin()
+                button(a).togglePin()
+            } else if (root.step===4) {
+                root.require(TaskPins.visibleIds.join(",")==="pruebados,pruebauno" && tasks.keys[0]===b, "orden de anclaje")
+                root.require(button(a).canMoveUp && !button(a).canMoveDown, "límites")
+                root.require(Math.abs(pop.currentCenter - button(a).mapToItem(null,0,button(a).height/2).y) < 1, "anclaje del menú al reordenar")
+                button(a).movePin(-1)
+            } else if (root.step===5) {
+                root.require(tasks.keys[0]===a && !button(a).canMoveUp && button(a).canMoveDown,"mover anclada")
+                root.require(!TaskPins.saving && !TaskPins.issue,"guardado atómico")
+                saved.path = Paths.config + "/taskbar-pins.json"
+                tasks.mock = []
+            } else if (root.step===6) {
+                root.require(saved.loaded && JSON.parse(saved.text()).join(",")==="pruebauno,pruebados","persistencia en disco")
+                root.require(button(a)?.pinned && !button(a).running,"ancladas sin ventanas")
+                button(a).togglePin()
+                pop.close()
+                const list=[]
+                for (let i=20; i<56; ++i) list.push(root.fixture("simulada"+i,i))
+                tasks.mock=list
+                bar.height=720
+            } else if (root.step===7) {
+                root.require(!button(a) && button(b)?.pinned && tasks.keys.length===37,"desanclar")
+                root.require(root.entry("power").y + root.entry("power").height <= bar.height, "altura de barra")
+                root.require(tasks.height <= tasks.maxHeight && tasks.capacity > 0, "capacidad")
+                const first=button(b)
+                const original=first.mapToItem(bar,0,0).y
+                tasks.wheel(-120)
+                root.require(first.mapToItem(bar,0,0).y < original,"rueda")
+                EdgeSettings.set("*","width",36)
+                EdgeSettings.set("*","previews",false)
+                EdgeSettings.set("*","right",true)
+                tasks.mock=root.mock
+            } else if (root.step===8) {
+                root.require(bar.profile.right && tasks.width===36,"cambio de borde y ancho")
+                const icon=button(a)
+                bar.checkPopout(icon.mapToItem(bar,0,icon.height/2).y)
+                root.require(!pop.hasCurrent,"apertura manual")
+                pointer.mouseClick(icon, icon.width / 2, icon.height / 2, Qt.RightButton)
+                root.require(pop.hasCurrent && pop.task===icon && pop.pinnedPreview, "vista previa manual")
+                bar.checkPopout(root.entry("clock").y + 3)
+                root.require(pop.pinnedPreview && pop.task === icon, "conservar selección al cruzar el reloj")
+                tasks.mock=[]
+            } else if (root.step===9) {
+                root.require(!pop.hasCurrent,"cierre sin dejar un grupo huérfano")
+                EdgeSettings.set("*","tasks",false)
+            } else if (root.step===10) {
+                root.require(!root.entry("tasks"), "retirada de la lista")
+                console.info("OK_TAREAS")
+                Qt.quit()
+            }
+        }
+    }
+}
+"""
+
+source=source.replace("    Bar {", "    Window { visible:true; width:600; height:1080\n    TestCase { id: pointer; when:windowShown; name:\"Pulsar\"; function test_case(){} }\n    Bar {").replace("    function require","    }\n    function require")
+def simulate(conf):
+    apps=conf.parent/'data/applications'
+    apps.mkdir(parents=True,exist_ok=True)
+    for app in ('pruebauno','pruebados'):
+        (apps/(app+'.desktop')).write_text('[Desktop Entry]\nType=Application\nName='+app+'\nExec=/usr/bin/false\nIcon=application-x-executable\n')
+    p=conf/'modules/bar/components/TaskStrip.qml'
+    s=p.read_text()
+    s=s[:s.index('    readonly property var groups:')]+'''    property var mock: []
+    readonly property var groups: collect(mock,0,new Map([["1",0]]),"0x11")
+'''+s[s.index('    readonly property var keys:'):]
+    p.write_text(s)
+
+base['probe'](source,'OK_TAREAS',simulate)
+print("Tareas · dos monitores, grupos, activas, minimizadas, anclaje, orden, desbordamiento, ancho y retirada correctos.")

@@ -1,0 +1,125 @@
+#!/usr/bin/python -I
+"""Pruebas de navegación, repintado y protección de la sesión sin acciones reales."""
+import os, runpy, shutil, sys, tempfile
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parents[1])
+source = Path(sys.argv[1] if len(sys.argv)>1 else 'stage/share/aetheris/shell').resolve()
+plugins = Path(sys.argv[2] if len(sys.argv)>2 else 'stage/lib/qt6/qml').resolve()
+probe = runpy.run_path('tests/test-ui')['probe']
+g = probe.__globals__
+g['PROBE'] = g['PROBE'].replace('ShellRoot {','''import qs.modules.nexus.pages
+import qs.modules.session as Session
+import qs.daemons
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 5; screen: Quickshell.screens[0]}
+    property Component component: Component { DisplayPage { width:660; height:640; nState: harness.state } }
+    property Item container: Item { width:660; height:640 }
+    property var mockState: QtObject { property bool session: true; property bool launcher: false }
+    property var power: BatteryMonitor {}
+    DisplayIdentification { id: badges }
+    property var menu: Session.Content {screenState: harness.mockState}
+    function expect(ok, name) { if (!ok) console.error("ERROR", name); }
+    function runTests() {
+        const s=state;
+        for (const [q,page] of [["Alt+Tab",14],["la barra de tareas",7],["Wi‑Fi",1],["239,97 Hz",4],
+            ["2560 × 1440",4],["pantalla principal",4],["reloj del escritorio",0],["copiar diagnóstico",11],["contraseña wifi",1]]) {
+            expect(PageRegistry.search(q)[0]===page, q);
+        }
+        s.currentPageIdx=4; s.currentPageIdx=1; s.openSubPage(2); s.back();
+        expect(s.currentPageIdx===1 && !s.subPageIdxStack.length,"subpage");
+        s.back(); expect(s.currentPageIdx===4 && s.canForward,"back");
+        s.forward(); expect(s.currentPageIdx===1,"forward");
+        s.back(); s.currentPageIdx=10; expect(!s.canForward,"branch");
+        for (let i=0;i<200;++i) s.currentPageIdx=i%15;
+        expect(s.past.length===32,"history length");
+        const external={name:"HDMI-A-1",desc:"ASUS",mode:"2560x1440@239.97",modes:["2560x1440@60.00","2560x1440@239.97"],
+            scale:1,rotation:0,pos:"0x0",vrr:0,cap:true,mirror:"none"};
+        const laptop=Object.assign({},external,{name:"eDP-1",desc:"Portátil",mode:"1920x1080@144.06",modes:["1920x1080@144.06"],pos:"2560x0"});
+        const status={monitors:[external,laptop],primary:"HDMI-A-1",testing:"",left:0};
+        // El orden de Quickshell.screens puede cambiar al reconectar el HDMI.
+        // Primero prueba el primer modo simulado sin una ventana en un monitor concreto.
+        const origin=s.screen;
+        s.screen=null;
+        DisplayState.receive(status);
+        expect(!DisplayState.available,"isolation");
+        const d=component.createObject(container);
+        expect(d.screens.length===2 && d.rates.length===2 && !d.proc.running,"first frame");
+        d.mode=d.rates[0];
+        expect(d.dirty && d.showActionBar && d.actionBar.visible,"pending controls");
+        for (let i=0;i<50;++i) DisplayState.receive(JSON.parse(JSON.stringify(status)));
+        expect(d.mode===external.modes[0] && d.dirty,"same configuration retained");
+        d.discard(); expect(!d.showActionBar,"discard");
+        d.switchScreen(1); expect(d.mode===laptop.mode,"laptop");
+        DisplayState.receive(Object.assign({},status,{left:19,testing:"HDMI-A-1"}));
+        const until=DisplayState.deadline;
+        DisplayState.receive(Object.assign({},status,{left:20,testing:"HDMI-A-1"}));
+        expect(d.secondsLeft>0 && d.screenInfo.name==="HDMI-A-1" && DisplayState.deadline===until,"preview deadline");
+        DisplayState.receive(status); expect(!d.secondsLeft,"undo");
+        d.mode=d.rates[0]; DisplayState.receive(Object.assign({},status,{monitors:[laptop],primary:""}));
+        expect(d.mode===laptop.mode && !d.dirty && d.warning,"disconnect");
+        DisplayState.receive(status);
+        const d2=component.createObject(container);
+        expect(d2.mode===external.mode && d2.rates.length===2,"reopen");
+        // Después abre Ajustes en el segundo monitor simulado. Debe ganar
+        // su modo incluso si el otro monitor figura como principal.
+        s.screen=origin;
+        const second=Object.assign({},laptop,{name:origin.name});
+        const first=Object.assign({},external,{name:"sim-primary"});
+        DisplayState.receive({monitors:[first,second],primary:first.name,testing:"",left:0});
+        const d3=component.createObject(container);
+        expect(d3.screenInfo.name===origin.name && d3.mode===laptop.mode && d3.rates.length===1 && !d3.dirty,"follow screen");
+        DisplayState.receive(status);
+        DisplayState.identify();
+        power.fake.displayDevice.percentage=0.01;
+        expect(power.activeTest,"critical");
+        power.fake.onBattery=false;
+        expect(!power.activeTest,"plug");
+        power.fake.onBattery=true;
+        power.fake.displayDevice.percentage=0.80;
+        expect(!power.activeTest,"recovery");
+        power.fake.displayDevice.percentage=0.01;
+        power.fake.displayDevice.ready=false;
+        expect(!power.activeTest && !power.critical(),"sensor disappeared");
+        menu.testButton.exec(); menu.testButton.exec();
+        expect(!!menu.pending && !menu.executions,"double click guard");
+        mockState.session=false;
+        expect(!menu.pending,"dismiss");
+        mockState.session=true; menu.testButton.exec();
+    }
+    Timer { interval: 60; running: true; onTriggered: harness.runTests() }
+''').replace('interval: 200;', 'interval: 850;').replace('const result = {','''
+            harness.expect(badges.count===Quickshell.screens.length && badges.count>0,"identification");
+            harness.menu.testButton.exec();
+            harness.expect(harness.menu.executions===1 && !harness.mockState.session, "confirmed once");
+            const result = {''')
+with tempfile.TemporaryDirectory() as name:
+    conf=Path(name)/'desktop'
+    shutil.copytree(source,conf)
+    f=conf/'modules/nexus/DisplayIdentification.qml'
+    txt=f.read_text().replace('    Variants {', '    readonly property int count: layers.instances.length\n    Variants {\n        id: layers')
+    txt=txt.replace('            id: badge','            id: badge\n            visible: false')
+    txt=txt.replace('root.screens.some(m => m.name === s.name)', 'true')
+    assert "visible: false" in txt and 'id: layers' in txt
+    f.write_text(txt)
+    f=conf/'modules/session/Content.qml'
+    txt=f.read_text().replace('required property ScreenState screenState','required property var screenState\n    readonly property alias testButton: logout\n    property int executions: 0')
+    txt=txt.replace('if (!SessionManager.exec(command))\n                Quickshell.execDetached(command);','root.executions++;')
+    assert all(t not in txt for t in ('SessionManager.exec(', 'Quickshell.execDetached('))
+    f.write_text(txt)
+    f=conf/'daemons/BatteryMonitor.qml'
+    txt=f.read_text().replace('UPower.', 'root.fake.').replace('target: UPower','target: root.fake').replace('SessionManager.hibernate()','console.error("ERROR hibernate")')
+    txt=txt.replace('GlobalConfig.general.battery.criticalLevel','5').replace('Toaster.toast(', 'console.info(')
+    txt=txt.replace('    id: root','''    id: root
+    readonly property bool activeTest: hibernateTimer.running
+    property QtObject fake: QtObject {
+        property bool onBattery: true
+        property QtObject displayDevice: QtObject {
+            property bool ready: true
+            property double percentage: 1
+        }
+    }''')
+    assert 'SessionManager.hibernate(' not in txt
+    f.write_text(txt)
+    probe(conf,[plugins],'1.0.0')
+print('OK · buscador, historial, Hz precargados, edición, desconexión, temporizador, batería y sesión simuladas.')

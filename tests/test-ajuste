@@ -1,0 +1,1018 @@
+#!/usr/bin/lua
+-- Self-contained compositor simulation, with no external commands.
+local mapped
+local w,p,tick,ticking,press,release,drag,expired
+local left={name="asus",x=0,y=0,size={width=2560,height=1440},reserved={left=60,right=10,top=10,bottom=10}}
+local right={name="portatil",x=2560,y=0,size={width=1920,height=1080},reserved={left=60,right=10,top=10,bottom=10}}
+local windows,focused,raised,moves={}
+local function place(value,v)
+    v=v or w
+    if value.x then v.at.x=value.x;v.at.y=value.y end
+    if value.w then v.size.x=value.w;v.size.y=value.h end
+end
+local conf={["general.border_size"]=1,["general.gaps_in"]=5,["general.gaps_out"]=10}
+hl={
+    get_cursor_pos=function()return p end,
+    get_monitor_at_cursor=function()return p.x<2560 and left or right end,
+    get_config=function(k)return conf[k] end,
+    get_window=function(key)
+        for _,v in ipairs(windows) do if key=="address:"..v.address then return v end end
+    end,
+    get_windows=function()return windows end,
+    timer=function(cb,opt)
+        if opt.timeout~=16 then
+            if opt.timeout==30000 then expired=cb end
+            return {set_enabled=function()end,set_timeout=function()end}
+        end
+        ticking=true;tick=cb
+        return {set_enabled=function(_,on)ticking=on end,set_timeout=function()end}
+    end,
+    bind=function(k,cb,options)
+        assert(options.release and options.non_consuming or options.auto_consuming)
+        if options.release then release=cb else press=cb end
+    end,
+    on=function(event,fn) if event=="window.open" then mapped=fn end end,
+    dispatch=function()return {ok=true,pass_event=false}end,
+    dsp={focus=function(args)focused=args.window end,window={
+        alter_zorder=function(args)raised=args.window end,
+        drag=function()
+            if drag then drag=nil else drag={x=p.x-w.at.x,y=p.y-w.at.y} end
+        end,
+        fullscreen=function(args)w.fullscreen=(args.action=="set" or not args.action and w.fullscreen==0) and 1 or 0 end,
+        move=function(args)
+            moves=moves+1
+            if args.monitor then args.window.monitor=args.monitor==left.name and left or right
+            else place(args,args.window) end
+        end,
+        resize=function(args)place({w=args.x,h=args.y},args.window)end,
+    }},
+}
+local snap=dofile("mantenimiento/ajuste.lua")
+do
+    local config,dispatch,dragFn=hl.config,hl.dispatch,hl.dsp.window.drag
+    conf["binds.drag_threshold"]=3
+    hl.dsp.window.drag=function()return "move"end
+    hl.config=function(s) conf["binds.drag_threshold"]=s.binds.drag_threshold end
+    hl.dispatch=function(d) assert(d=="move");return conf["binds.drag_threshold"] end
+    assert(snap.beginMove({floating=true,fullscreen=0})==0 and conf["binds.drag_threshold"]==3)
+    assert(snap.beginMove({floating=false,fullscreen=0})==3)
+    assert(snap.beginMove({floating=true,fullscreen=1})==3)
+    hl.dispatch=function()error("test")end
+    assert(not pcall(snap.beginMove,{floating=true}) and conf["binds.drag_threshold"]==3)
+    conf["binds.drag_threshold"]=nil
+    hl.config,hl.dispatch,hl.dsp.window.drag=config,dispatch,dragFn
+end
+local mode,on,assist="1",true,true
+local visible,offer
+local grab=snap.setup(function()return mode,on,assist end,function()return w end,function(v,x,y,width,height)
+    v.floating=true;place({x=x,y=y,w=width,h=height},v);return true
+end,function(value)visible=value end,function(value)offer=value end)
+local function target(m,x,y,rx,ry,rw,rh)
+    local box=snap.zone(m,{x=x,y=y})
+    assert(box and box.x==rx and box.y==ry and box.w==rw and box.h==rh)
+end
+target(left,0,0,71,21,1228,693)
+target(left,2559,0,1311,21,1228,693)
+target(left,2559,1439,1311,726,1228,693)
+target(left,0,1439,71,726,1228,693)
+target(left,250,0,71,21,2468,1398)
+target(left,500,1439,71,726,2468,693)
+target(left,2559,870,1311,21,1228,1398)
+target(right,2560,772,2631,21,908,1038)
+target(right,4479,1079,3551,546,908,513)
+assert(not snap.zone(left,{x=1444,y=812}))
+conf["general.gaps_out"]={left=7,right=8,top=9,bottom=10}
+conf["general.gaps_in"]={left=3,right=5,top=7,bottom=4}
+target(left,0,0,68,20,1231,695)
+target(left,2559,1439,1309,728,1232,691)
+conf["general.gaps_out"],conf["general.gaps_in"]=10,5
+local id=0
+local function client(class,monitor)
+    id=id+1
+    return {class=class or "Chatgpt", active=true,mapped=true, visible=true, floating=true,at={x=300,y=100},
+        size={x=1120,y=900},address=string.format("0x%x",id),stable_id=tostring(id),fullscreen=0,
+        monitor=monitor or left,workspace={id=monitor==right and 2 or 1},pid=100+id}
+end
+local function reset(class)
+    grab.cancel()
+    assert(not drag)
+    w=client(class)
+    windows={w}
+    p={x=850,y=117}
+    focused,raised,moves=nil,nil,0
+end
+do
+    reset()
+    mapped(w)
+    assert(w.at.x==300 and w.at.y==100 and w.size.x==1120 and w.size.y==900 and moves==0)
+    w.size.x=2910
+    mapped(w)
+    assert(w.at.x==71 and w.at.y==100 and w.size.x==2468 and w.size.y==900)
+    w=client("browser",right)
+    w.visible=false
+    w.size={x=2560,y=1440}
+    mapped(w)
+    assert(w.at.x==2631 and w.at.y==21 and w.size.x==1828 and w.size.y==1038)
+    local before=moves
+    mapped(w); assert(moves==before)
+    for _,extra in ipairs({{fullscreen=1},{fullscreen_client=2},{class="steam_app_1808500"},
+        {content_type="game"},{accepts_input=false},{pinned=true},{floating=false},{tags={"aetheris-dialog"}},
+        {class="pinentry-qt"},{class="org.quickshell"},{workspace={id=5,special=true}}}) do
+        w=client()
+        w.size={x=3000,y=1600}
+        for k,v in pairs(extra) do w[k]=v end
+        mapped(w)
+        assert(w.size.x==3000 and w.size.y==1600 and moves==before)
+    end
+end
+local function move(x,y)
+    p={x=x,y=y}
+    if drag and (math.abs(x-w.at.x-drag.x)>3 or math.abs(y-w.at.y-drag.y)>3) then
+        w.floating,w.fullscreen=true,0
+        place({x=x-drag.x,y=y-drag.y})
+    end
+    if ticking then tick() end
+end
+local function drop()
+    if drag then press() end -- compositor's native release callback
+    release()
+end
+reset()
+w.fullscreen=1
+press();move(924,202);assert(drag and moves==0);drop()
+assert(not ticking and w.fullscreen==0 and w.at.x==374 and w.at.y==185)
+press();move(0,0);drop()
+assert(w.at.x==71 and w.at.y==21 and w.size.x==1228 and w.size.y==693)
+p={x=734,y=37};press();move(1500,280);drop()
+assert(w.size.x==1120 and w.size.y==900)
+reset();w.floating=false;mode="0";press();move(2500,0);drop()
+assert(w.floating and w.at.x==1311 and w.at.y==21)
+reset();press();move(850,119);drop();assert(w.at.x==300 and w.at.y==100)
+reset();assert(not press().pass_event);drop();assert(w.fullscreen==0)
+press();drop();assert(w.fullscreen==1)
+press();drop();press();drop();assert(w.fullscreen==0)
+reset();p.x=350;assert(press().pass_event);move(0,0);drop();assert(w.at.x==300 and w.at.y==100)
+reset();w.fullscreen=2;press();move(0,0);drop();assert(w.at.x==300 and w.fullscreen==2)
+-- Pull the main Steam header out of a full-height half, including after a
+-- reload where there is no previous floating size. Preserve Steam controls.
+local function steam(modeName)
+    mode=modeName
+    reset("steam")
+    w.title,w.initial_title="Steam","Steam"
+    place({x=71,y=21,w=1228,h=1398})
+    p={x=590,y=38}
+end
+for _,preset in ipairs({"0","1"}) do
+    steam(preset)
+    assert(not press().pass_event);move(750,80);assert(drag and visible=="");drop()
+    assert(w.at.x==231 and w.at.y==63 and w.fullscreen==0 and w.size.y==1062)
+    steam(preset);press();move(610,18);drop();assert(w.fullscreen==1)
+    steam(preset);press();move(1030,270);move(1230,76);drop();assert(w.fullscreen==1)
+    steam(preset);press();move(2470,600);drop();assert(w.at.x==1311 and w.size.y==1398)
+    steam(preset);w.floating=false;press();move(760,305);drop()
+    assert(w.floating and w.at.y==288 and w.at.x==241 and w.size.y==1062)
+    for _,coords in ipairs({{238,17},{865,17},{1200,12},{414,47},{551,1}}) do
+        steam(preset);p={x=71+coords[1],y=21+coords[2]};assert(press().pass_event);drop()
+    end
+    steam(preset);w.title="Parámetros";assert(press().pass_event);drop()
+    steam(preset);w.initial_title="notificationtoasts_6_desktop";assert(press().pass_event);drop()
+end
+steam("2");assert(press().pass_event);drop();mode="0"
+reset("steam_app_21");assert(press().pass_event);move(0,0);drop();assert(w.at.x==300)
+reset("editor");assert(press().pass_event);move(0,0);drop();assert(w.at.x==300)
+reset("editor");press();place({x=50,y=561});move(0,500);drop();assert(w.at.x==71 and w.size.x==1228)
+reset("editor");press();place({x=20,y=20,w=1400,h=990});move(0,0);drop();assert(w.at.x==20 and w.size.x==1400)
+reset("editor");grab.start(w,true);place({x=250,y=381});move(2560,650)
+assert(visible=="portatil 71 21 908 1038");grab.finish()
+assert(w.monitor.name=="portatil" and visible=="" and not ticking)
+assert(w.at.x==2631 and w.size.x==908)
+reset();on=false;press();move(0,0);drop();assert(w.size.x==1120 and w.at.x==71)
+reset();mode="2";on=true;assert(press().pass_event);move(0,0);drop();assert(w.at.x==300)
+mode="1"
+local function pair(x,y,other)
+    reset()
+    local b=client("foot",other);b.floating=false
+    windows={w,b,client("steam_proton"),client("pinentry-qt"),client("steam_app_1")}
+    press();move(x,y);drop()
+    if offer=="" then return b end
+    local token=offer:match("^(%d+%-%d+)")
+    assert(offer==token.." asus "..(x==0 and "1311" or "71").." 21 1228 1398 "..w.address.." "..w.pid.." zones:12 "..b.address..":"..b.pid)
+    return b,token
+end
+pair(0,0);assert(offer=="")
+pair(500,1439);assert(offer=="")
+pair(500,0);assert(offer=="")
+assist=false;pair(0,740);assert(offer=="");assist=true
+for _,x in ipairs({0,2559}) do
+    local b,key=pair(x,700,x==0 and right or left)
+    assert(not grab.choose("0-0",b.address,b.pid) and offer~="")
+    assert(grab.choose(key,b.address,b.pid) and offer=="")
+    assert(b.floating and b.monitor==left and focused==b and raised==b)
+    assert(b.at.x==(x==0 and 1311 or 71) and b.size.x==1228 and b.size.y==1398)
+    assert(not grab.choose(key,b.address,b.pid))
+end
+do
+    local b,key=pair(0,700,right)
+    p={x=1860,y=290}
+    hl.get_layers=function()error("La selección debe permanecer en el hueco disponible")end
+    assert(press().pass_event and offer~="")
+    drop()
+    assert(grab.choose(key,b.address,b.pid) and offer=="" and b.monitor==left)
+    local c,token=pair(0,700,right)
+    p={x=2670,y=790};press();drop()
+    assert(offer=="" and not grab.choose(token,c.address,c.pid))
+    hl.get_layers=nil
+end
+for _,change in ipairs({
+    function(b)b.stable_id="reused" end,function(b)b.pid=999 end,
+    function(b)b.visible=false end,function(b)b.workspace.id=44 end,
+    function(b)w.at.x=w.at.x+20 end,function(b)w.mapped=false end,
+    function(b)b.fullscreen=2 end,function()expired() end,
+    function() windows={w} end,function()p={x=450,y=800};press();drop() end,
+}) do
+    local b,key=pair(0,700)
+    local addr,pid=b.address,b.pid
+    change(b)
+    assert(not grab.choose(key,addr,pid) and not b.floating and not focused and offer=="")
+end
+print("Márgenes, arrastre nativo, restauración, cruces, selección, cancelación y exclusiones correctos.")
+
+-- Exercise an unknown client, both protocols and a second output. Only
+-- the painted ten pixels own the press, never the entire app title bar.
+do
+    local hEvents,output,layer,enabled={},nil,{},true
+    hl.on=function(key,cb)
+        local prev=hEvents[key]
+        hEvents[key]=function(...) if prev then prev(...) end;cb(...) end
+    end
+    hl.layer_rule=function(r)assert(r.no_anim and r.match.namespace=="aetheris-agarre")end
+    hl.get_layers=function(query) assert(query.monitor or query.namespace=="aetheris-agarre");return layer end
+    local function allowed(v) return enabled and mode~="2" and (not v or snap.eligible(v)) end
+    local handles=dofile("mantenimiento/agarre.lua").setup(allowed,function(v)output=v end)
+    local test=snap.setup(function()return mode,true,false end,function()return w end,
+        function(v,x,y,width,height)v.floating=true;place({x=x,y=y,w=width,h=height},v);return true end,
+        nil,nil,nil,nil,handles)
+    for _,preset in ipairs({"0","1"}) do
+        for _,xwayland in ipairs({true,false}) do
+            mode=preset
+            reset("org.example.Unknown")
+            w.floating=mode=="1"
+            w.xwayland=xwayland
+            local other=client("org.other",right)
+            other.at.x=2780
+            windows={w,other}
+            hEvents["config.reloaded"]()
+            assert(output=="asus "..w.stable_id.." 806 103 108 10\nportatil "..other.stable_id.." 726 103 108 10")
+            p={x=860,y=108}
+            layer={}
+            assert(press().pass_event);drop()
+            layer={{mapped=true,namespace="aetheris-agarre",x=806,y=103,w=108,h=10}}
+            for _,pos in ipairs({{860,117},{860,102},{914,109},{805,111},{430,155}})do
+                p={x=pos[1],y=pos[2]};assert(press().pass_event);drop()
+            end
+            p={x=860,y=108}
+            assert(not press().pass_event and drag)
+            move(1000,292);assert(output=="-");drop()
+            assert(w.floating and w.at.x==440 and w.at.y==284)
+            handles.scan()
+            assert(not handles.hit(w,p))
+            layer[1].x,layer[1].y=946,287
+            assert(handles.hit(w,p))
+            w.hidden=true;handles.scan();assert(not handles.hit(w,p))
+            w.hidden=false;w.fullscreen=2;handles.scan()
+            assert(not handles.hit(w,p) and not output:find("asus"))
+            w.fullscreen=0;w.class="steam_proton";handles.scan()
+            assert(not handles.hit(w,p))
+            w.class="custom";w.focus_history_id=3;w.active=false
+            local cover=client("above");cover.at.x=600;cover.at.y=238
+            windows={w,cover}
+            handles.scan();assert(not handles.hit(w,p))
+            windows={w};enabled=false;handles.scan();assert(output=="")
+            enabled=true;mode="2";handles.scan();assert(output=="")
+            assert(press().pass_event);drop()
+            test.cancel()
+        end
+    end
+    hl.on=function() end
+    mode="1"
+    print("Agarre común en Wayland y X11, dos pantallas, superposición, exclusiones y preferencia correctos.")
+end
+
+-- Pull from a real gap in a menu row, or the empty margin above a
+-- titleless client. No synthetic click, cursor warp or client-side move.
+do
+    local callbacks,enabled,noAnim,under,requests,delay={},true,false,nil,nil,0
+    local oldTimer,oldTag=hl.timer,hl.dsp.window.tag
+    hl.on=function(key,cb)
+        local prev=callbacks[key]
+        callbacks[key]=function(...) if prev then prev(...) end;cb(...) end
+    end
+    hl.timer=function(cb,opt)
+        if opt.timeout~=16 and opt.timeout~=8 then return oldTimer(cb,opt) end
+        delay=opt.timeout
+        tick=cb;ticking=true
+        return {set_enabled=function(_,on)ticking=on end,set_timeout=function(_,n)delay=n end}
+    end
+    hl.dsp.window.tag=function(args)noAnim=args.tag=="+aetheris-resizing"end
+    hl.get_layers=function()return {}end
+    local grip=dofile("mantenimiento/agarre.lua").setup(function(v)
+        return enabled and mode~="2" and (not v or snap.eligible(v))
+    end,function()end,function(data)requests=data end)
+    local test=snap.setup(function()return mode,true,false end,function()return under end,
+        function(v,x,y,width,height)v.floating=true;place({x=x,y=y,w=width,h=height},v);return true end,
+        function(v)visible=v end,nil,nil,nil,grip)
+    for _,preset in ipairs({"0","1"}) do
+        mode=preset
+        reset("org.example.Editor");under=w;w.floating=mode=="1"
+        grip.scan()
+        local key=w.stable_id.." "..w.pid.." 1120 900"
+        assert(requests==key)
+        grip.received(key.." 254 3 510 27|"..key.." 620 3 1050 27")
+        for _,x in ipairs({30,244,518,574,610,1085})do
+            p={x=w.at.x+x,y=w.at.y+19};assert(press().pass_event);drop()
+        end
+        for _,x in ipairs({260,497,670,1026})do
+            p={x=w.at.x+x,y=w.at.y+19}
+            assert(not press().pass_event and drag);drop()
+        end
+        p={x=w.at.x+945,y=w.at.y+18}
+        w.pid=w.pid+1;assert(press().pass_event);drop();w.pid=w.pid-1
+        w.size.x=1119;assert(press().pass_event);drop();w.size.x=1120
+        grip.received(key.." 4 3 1110 900");assert(press().pass_event);drop()
+        grip.received(key.." 354 3 1060 26");assert(not press().pass_event);move(1611,328);drop()
+        assert(w.at.x==666 and w.at.y==310 and w.floating)
+        grip.scan()
+        p={x=750,y=306}
+        under=client("other");assert(press().pass_event);drop()
+        under=nil
+        assert(press().request_release and delay==8)
+        move(754,307);assert(not noAnim and w.at.x==666)
+        move(900,506);assert(noAnim and w.at.x==816 and w.at.y==510)
+        press();release()
+        assert(not noAnim and not ticking and delay==16)
+        grip.scan()
+        p={x=w.at.x+8,y=w.at.y-4};assert(press().pass_event);drop()
+        p={x=w.at.x+112,y=w.at.y-13};assert(press().pass_event);drop()
+        p={x=w.at.x+1040,y=w.at.y-2};assert(press().request_release)
+        move(2504,667);press();release();assert(w.at.x==1311 and w.size.x==1228 and not noAnim)
+        grip.scan()
+        p={x=1600,y=14};assert(press().request_release)
+        move(1700,14);assert(visible=="");press();release();assert(w.fullscreen==0 and not noAnim)
+        grip.scan()
+        p={x=w.at.x+94,y=w.at.y-7}
+        assert(press().request_release)
+        move(p.x+30,p.y+22);assert(noAnim);test.cancel();assert(not noAnim and not ticking)
+        enabled=false;grip.scan();assert(requests=="");enabled=true
+    end
+    mode="1"
+    hl.timer,hl.dsp.window.tag=oldTimer,oldTag
+    hl.on=function()end
+    print("Zonas no contiguas, cambios de identidad, margen vacío, cancelación y ajuste de borde correctos.")
+end
+
+-- Plain button presses use the same layering as the markers. Simulate
+-- compositor callback order, without touching Super+drag or sending input.
+do
+    local output,layers,requests
+    local getLayers,getMonitor=hl.get_layers,hl.get_monitor_at_cursor
+    local offset={name="desplazado",x=-1920,y=190,size=right.size,reserved=right.reserved}
+    local function allowed(v) return mode~="2" and (not v or snap.eligible(v) and v.class~="org.quickshell") end
+    hl.get_layers=function()return layers end
+    local grips=dofile("mantenimiento/agarre.lua").setup(allowed,function(s)output=s end,function(s)requests=s end)
+    local test=snap.setup(function()return mode,true,false end,grips.pointer,
+        function()error("No debería extraer un mosaico")end,nil,nil,nil,nil,grips)
+    local function passthrough()
+        assert(press().pass_event and not drag);drop()
+    end
+    for _,preset in ipairs({"0","1","2"}) do
+        mode=preset
+        for _,m in ipairs({left,right,offset}) do
+            hl.get_monitor_at_cursor=function()return m end
+            reset("org.example.Editor")
+            w.monitor=m
+            w.at.x,w.at.y=m.x+300,m.y+100
+            local x=w.at.x
+            local behind=client("other",m)
+            behind.at.x,behind.at.y=x,w.at.y
+            behind.active=false
+            behind.focus_history_id=-1
+            layers={{mapped=true,namespace="aetheris-agarre",x=x+506,y=m.y+103,w=108,h=10}}
+            p={x=x+540,y=m.y+108}
+            windows={w,behind}
+            grips.scan()
+            local panel={mapped=true,layer=3,x=m.x,y=m.y,w=m.size.width,h=m.size.height}
+            layers[2]=panel
+            for _,ns in ipairs({"caelestia-drawers","caelestia-window-picker","aetheris-atajos"}) do
+                panel.namespace=ns
+                passthrough();passthrough()
+                assert(not drag and w.fullscreen~=1)
+            end
+            panel.namespace="caelestia-drawers"
+            panel.layer=2
+            assert(grips.pointer()==w)
+            panel.layer=3;panel.mapped=false
+            assert(grips.pointer()==w)
+            panel.mapped=true;panel.x=m.x+m.size.width
+            assert(grips.pointer()==w)
+            layers[2]=nil
+            if mode=="2" then
+                assert(output=="" and requests=="")
+                passthrough()
+                p.y=m.y+96;passthrough()
+            else
+                for _,reversed in ipairs({true,false}) do
+                    p.x=x+(reversed and 540 or 560)
+                    windows=reversed and {behind,w} or {w,behind}
+                    grips.scan()
+                    assert(output==m.name.." "..w.stable_id.." 806 103 108 10")
+                    assert(grips.pointer()==w and not press().pass_event and drag)
+                    drop()
+                end
+                -- A floating dialog can still sit over a maximized client.
+                behind.fullscreen=1
+                assert(grips.pointer()==w)
+                behind.fullscreen=0
+                w.active=false
+                w.focus_history_id=-1
+                grips.scan()
+                assert(output=="")
+                passthrough()
+                w.focus_history_id=3
+                behind.focus_history_id=2
+                assert(grips.pointer()==behind)
+                behind.focus_history_id=-1
+                w.active=true
+                -- Cover only the centre. Above a different client's surface
+                -- no press may be borrowed, even if an old layer still exists.
+                behind.at.x=x+450
+                behind.at.y=m.y+40
+                behind.size.x=220
+                behind.pinned=true
+                grips.scan()
+                assert(output=="")
+                assert(not grips.hit(w,p))
+                passthrough()
+                p.y=m.y+96;passthrough()
+                p.x=x+80
+                assert(grips.edge(p)==w and press().request_release)
+                press();release()
+                w.pid=w.pid+1
+                assert(not grips.edge(p))
+                w.pid=w.pid-1
+                -- Real title rows supersede painted handles. A resize must
+                -- restore the fallback in the very first scan.
+                windows={w}
+                grips.scan()
+                grips.received(requests.." 320 3 510 27")
+                grips.scan();assert(output=="")
+                p={x=x+340,y=m.y+118}
+                assert(not press().pass_event and drag);drop()
+                p.x=x+517;passthrough()
+                w.size.x=1118
+                grips.scan()
+                assert(output==m.name.." "..w.stable_id.." 805 103 108 10")
+                p.y=m.y+108;passthrough()
+                layers[1].x=x+505
+                assert(not press().pass_event and drag);drop()
+                -- All excluded clients remain occluders, including pinned
+                -- items, games, dialogs handled by the shell and Steam toasts.
+                for _,class in ipairs({"steam_app_21","gamescope","org.quickshell","steam","steam_proton"}) do
+                    local cover=client(class,m)
+                    cover.at.x,cover.at.y=x,w.at.y
+                    cover.title="notificationtoasts_7"
+                    w.active=false
+                    windows={w,cover}
+                    assert(grips.pointer()==cover)
+                    grips.scan();passthrough()
+                end
+                w.active=true
+                windows={w}
+                w.fullscreen=2
+                assert(grips.pointer()==w)
+                passthrough()
+            end
+            test.cancel()
+        end
+    end
+    mode="1"
+    hl.get_layers,hl.get_monitor_at_cursor=getLayers,getMonitor
+    print("Clic simple en tres modos, historial, solapamiento parcial, menús y monitor secundario correctos.")
+end
+
+-- Drive the same non-consuming press path used by the desktop and verify
+-- no per-frame motion survives the release or destruction of a client.
+local events,regions,covered,clocks={},{},nil,{}
+hl.window_rule=function(o) assert(o.no_anim) end
+hl.on=function(name,cb)
+    local prev=events[name]
+    events[name]=function(...) if prev then prev(...) end;cb(...) end
+end
+hl.timer=function(cb,opt)
+    local obj={enabled=true,callback=cb,set_timeout=function()end,set_enabled=function(self,v)self.enabled=v end}
+    clocks[opt.timeout]=obj
+    return obj
+end
+hl.dsp.window.tag=function(o)o.window.held=o.tag:sub(1,1)=="+" end
+local split=dofile("mantenimiento/divisor.lua")
+local g=snap.setup(function()return mode,on,false end,function()return covered end,nil,nil,nil,
+    function(api)return split.setup(api,function(v)regions=v end)end)
+local function init(m,y)
+    local a,b=client("left",m),client("right",m)
+    place(snap.zone(m,{x=m.x,y=y}),a)
+    place(snap.zone(m,{x=m.x+m.size.width-1,y=y}),b)
+    windows={a,b}
+    p={x=a.at.x+a.size.x+6,y=a.at.y+45}
+    g.refresh()
+    return a,b
+end
+local function startSplit(a,b)
+    assert(press().request_release and a.held and b.held and clocks[8].enabled)
+end
+local function finishSplit(a,b)
+    press();release()
+    assert(not a.held and not b.held and not clocks[8].enabled)
+    if clocks[90] and clocks[90].enabled then clocks[90].callback() end
+    clocks[200].callback()
+end
+local a,b=init(left,750)
+assert(regions=="asus 1299 21 12 1398")
+startSplit(a,b)
+for _,dx in ipairs({120,255,-351,115}) do
+    p.x=1305+dx;clocks[8].callback()
+    assert(a.at.x==71 and a.size.x==1228+dx and b.at.x==1311+dx and b.size.x==1228-dx)
+    assert(a.at.x+a.size.x+12==b.at.x and b.at.x+b.size.x==2539)
+end
+finishSplit(a,b)
+assert(regions=="asus 1414 21 12 1398")
+for i=1,2 do startSplit(a,b);finishSplit(a,b) end
+assert(a.size.x==1228 and b.size.x==1228)
+a,b=init(right,700)
+assert(regions=="portatil 979 21 12 1038")
+startSplit(a,b);p.x=-400;finishSplit(a,b)
+assert(a.size.x==480 and b.size.x==1336 and b.at.x==3123)
+a,b=init(left,0)
+assert(regions=="asus 1299 21 12 693")
+startSplit(a,b);p.x=1445;finishSplit(a,b)
+assert(b.at.x==1451 and b.size.y==693)
+covered=client("oculta")
+assert(press().pass_event);release()
+covered=nil
+mode="2";g.refresh();assert(regions=="" and press().pass_event)
+mode="0";on=false;assert(press().pass_event);on=true;g.refresh()
+startSplit(a,b);events["window.close"](b)
+assert(not clocks[8].enabled and not a.held)
+press();release();b.mapped=false;g.refresh();assert(regions=="")
+a,b=init(left,550)
+startSplit(a,b);b.workspace.id=77;clocks[8].callback()
+assert(not clocks[8].enabled and not a.held and not b.held);press();release()
+print("Divisor en dos pantallas, cuartos, límite, doble clic, cambio de escritorio y limpieza correctos.")
+
+local layouts=dofile("mantenimiento/distribuciones.lua")
+local published
+local tray=layouts.setup(function(v)published=v end)
+for _,monitor in ipairs({left,right}) do
+    local a=snap.area(monitor)
+    for id,shape in ipairs(layouts.shapes) do
+        for index=1,#shape do
+            local dest,kind,remaining=layouts.partition(a,id,index)
+            assert(#remaining==#shape-1 and (kind=="max")== (id==9))
+            table.insert(remaining,dest)
+            for i,v in ipairs(remaining) do
+                assert(v.x>=a.x and v.y>=a.y and v.x+v.w<=a.x+a.w and v.y+v.h<=a.y+a.h)
+                for j,u in ipairs(remaining) do
+                    assert(i==j or u.x+u.w<=v.x-12 or v.x+v.w<=u.x-12 or u.y+u.h<=v.y-12 or v.y+v.h<=u.y-12)
+                end
+            end
+        end
+    end
+    for _,pos in ipairs({{92,76},{monitor.size.width-91,97},{92,monitor.size.height-82},
+                        {monitor.size.width-92,monitor.size.height-95},{monitor.size.width-85,680}})do
+        local cursor={x=monitor.x+pos[1],y=monitor.y+pos[2]}
+        local s={}
+        for i=1,12 do
+            local rect=tray.select(s,monitor,cursor,a,snap.zone(monitor,cursor))
+            assert(rect and (i==12 or not s.menu))
+        end
+        local menu=s.menu
+        assert(menu and menu.x>=a.x and menu.x+menu.w<=a.x+a.w and menu.y>=a.y and menu.y+menu.h<=a.y+a.h)
+        for i,cell in ipairs(menu.cells) do
+            local q={x=menu.x+cell.l+1,y=menu.y+cell.t+1}
+            local rect,kind,remaining=tray.select(s,monitor,q,a,snap.zone(monitor,q))
+            assert(rect and menu.active==i and #remaining==#layouts.shapes[cell.id]-1)
+        end
+        local q={x=monitor.x+monitor.size.width/2,y=monitor.size.height/2}
+        assert(not tray.select(s,monitor,q,a,snap.zone(monitor,q)) and published=="")
+    end
+end
+-- Walk through four slots without offering the same window twice.
+mode="0";on=true
+local splitPress,splitRelease=press,release
+local chooser=snap.setup(function()return mode,true,true end,function()return w end,nil,nil,function(v)offer=v end,nil,tray)
+reset()
+windows={w,client("editor"),client("foot"),client("files")}
+press();move(2452,81);drop()
+assert(w.at.x==1311 and w.size.y==693)
+for i=2,4 do
+    local v=windows[i]
+    local key=assert(offer:match("^(%d+%-%d+)"))
+    local choices=select(2,offer:gsub("0x%x+:%d+",""))
+    assert(choices==5-i and chooser.choose(key,v.address,v.pid,i==2 and 1 or 0))
+    assert(v.size.x==1228 and v.size.y==693)
+end
+assert(offer=="" and windows[4].at.y==726 and windows[4].at.x==1311)
+print("Nueve distribuciones, cuatro esquinas, dos pantallas y ocupación sucesiva correctas.")
+
+-- While dragging, no window underneath a gap may receive hover focus.
+press,release=splitPress,splitRelease
+conf["input.follow_mouse"]=1
+conf["input.float_switch_override_focus"]=1
+hl.config=function(changes)
+    for k,v in pairs(changes.input) do conf["input."..k]=v end
+end
+a,b=init(left,520)
+a.focus_history_id=2;b.focus_history_id=0
+local rear=client("steam")
+rear.focus_history_id=1
+place({x=1311,y=21,w=1228,h=1398},rear)
+table.insert(windows,rear)
+startSplit(a,b)
+assert(conf["input.follow_mouse"]==0 and not rear.held)
+p.x=1518;finishSplit(a,b)
+assert(conf["input.follow_mouse"]==1 and regions=="asus 1512 21 12 1398")
+covered=rear
+for i=1,2 do startSplit(a,b);finishSplit(a,b) end
+assert(a.size.x==1228 and b.size.x==1228 and conf["input.float_switch_override_focus"]==1)
+p.x=1305;covered=nil;startSplit(a,b);g.cancel();press();release()
+assert(not clocks[8].enabled and conf["input.follow_mouse"]==1)
+print("Una tercera ventana de fondo no cambia el par. Preferencias de foco restauradas.")
+
+assert(snap.ignored({class="steam",title="notificationtoasts_6_desktop"}))
+assert(snap.ignored({class="steam",title="Steam",initial_title="notificationtoasts_1_desktop"}))
+assert(not snap.ignored({class="steam",title="Steam"}))
+assert(not snap.ignored({class="steam",title="Fallout: New Vegas",initial_title="SteamWebhelper"}))
+assert(snap.ignored({class="aux",accepts_input=false}))
+a,b=init(left,520)
+b.size.y=b.size.y+1
+g.refresh()
+assert(regions=="asus 1299 21 12 1398")
+p={x=310,y=547}
+local query=hl.get_windows
+hl.get_windows=function()error("No recorrer pares fuera del divisor")end
+for i=1,1000 do assert(press().pass_event);release() end
+hl.get_windows=query
+print("Notificaciones temporales, redondeo XWayland y 1000 clics fuera del divisor correctos.")
+
+-- Exercise the compositor API without connecting to a running session.
+do
+    local output={left,right}
+    local rejectMove=false
+    local originalMove=hl.dsp.window.move
+    local updateCount=0
+    hl.get_monitors=function()return output end
+    for i,m in ipairs(output) do m.active_workspace={id=i} end
+    hl.dsp.window.move=function(o)
+        if not o.monitor then return originalMove(o) end
+        if rejectMove then return end
+        for _,m in ipairs(output) do
+            if m.name==o.monitor then
+                o.window.monitor=m
+                o.window.workspace=m.active_workspace
+                return
+            end
+        end
+        error("Monitor desconocido")
+    end
+    hl.dsp.window.float=function(o)o.window.floating=o.action=="on" end
+    hl.dsp.window.fullscreen=function(o)
+        local win=o.window
+        assert(o.mode=="maximized" and win.fullscreen~=2)
+        if o.action=="set" then
+            assert(win.fullscreen==0)
+            win.fullscreen=1
+            win.old={x=win.at.x,y=win.at.y,w=win.size.x,h=win.size.y}
+            place(snap.area(win.monitor),win)
+        else
+            assert(o.action=="unset" and win.fullscreen==1)
+            win.fullscreen=0
+            place(win.old,win)
+        end
+    end
+    local restored
+    local buttons={origin=dofile("mantenimiento/controles.lua").origin,restore=function(v,deferMax)
+        assert(deferMax and v.workspace.special)
+        restored=v
+        v.workspace=v.monitor.active_workspace
+        v.visible,v.accepts_input=false,true -- first frame after unminimizing
+        return true
+    end}
+    local overDivider=false
+    local keys=snap.setup(function()return mode,on,assist end,function()if not overDivider then return w end end,
+        function(v,x,y,width,height)
+            v.floating=true;place({x=x,y=y,w=width,h=height},v);return true
+        end,nil,function(v)offer=v end,
+        function(api)return split.setup(api,function(v)regions=v end)end,tray,
+        {refresh=function()updateCount=updateCount+1 end,pause=function()end,resume=function()end},buttons)
+    local function initKeys(class)
+        keys.cancel()
+        reset(class or "foot")
+        restored=nil
+    end
+    local function rect(v,r,tolerance)
+        local t=tolerance or 0
+        assert(math.abs(v.at.x-r.x)<=t and math.abs(v.at.y-r.y)<=t and math.abs(v.size.x-r.w)<=t and math.abs(v.size.y-r.h)<=t)
+    end
+    local function slot(v,id,index)
+        rect(v,(layouts.partition(snap.area(v.monitor),id,index)))
+    end
+    local initial={x=300,y=100,w=1120,h=900}
+    for _,scenario in ipairs({"max","float","second","moved","reused","game","disabled","other","divider"}) do
+        mode="0"
+        initKeys("Chatgpt")
+        local b=client("firefox")
+        b.at={x=440,y=160};b.size={x=1728,y=1118}
+        w.active=false
+        windows={w,b}
+        if scenario=="max" or scenario=="game" then assert(keys.keyboard(w,"up")) end
+        assert(keys.pairOnOpen(w,b))
+        local closed,alive=b,w
+        if scenario=="second" then closed,alive=w,b end
+        if scenario=="other" then
+            left.reserved.left=10
+            keys.reflowPairs()
+            slot(w,1,1);slot(b,1,2)
+            left.reserved.left=60
+            keys.reflowPairs()
+            events["window.close"](client("other"))
+            slot(w,1,1);slot(b,1,2)
+        elseif scenario=="moved" then w.at.x=w.at.x+20
+        elseif scenario=="reused" then w.pid=w.pid+1
+        elseif scenario=="disabled" then keys.clearPairs()
+        elseif scenario=="divider" then
+            p={x=w.at.x+w.size.x+6,y=w.at.y+45}
+            keys.refresh()
+            overDivider=true
+            startSplit(w,b);p.x=p.x+100;finishSplit(w,b)
+            overDivider=false
+            assert(w.size.x==1328)
+        end
+        events["window.close"](closed)
+        windows={alive}
+        alive.active=scenario~="game"
+        if clocks[12] and clocks[12].enabled then clocks[12].callback() end
+        if scenario=="game" then
+            slot(w,1,1)
+            w.active=true;events["window.active"](w,2)
+            assert(clocks[12].enabled);clocks[12].callback()
+        end
+        if scenario=="max" or scenario=="game" then
+            assert(w.fullscreen==1);rect(w,snap.area(left))
+            assert(keys.keyboard(w,"down"));rect(w,initial)
+        elseif scenario=="moved" then assert(w.at.x==91)
+        elseif scenario=="reused" or scenario=="disabled" then slot(w,1,1)
+        elseif scenario=="second" then rect(b,{x=440,y=160,w=1728,h=1118})
+        else rect(w,initial) end
+    end
+    print("Cierre en ambos sentidos, maximizado, foco diferido, divisor y cambios manuales comprobados.")
+    for _,m in ipairs({left,right}) do
+        mode="0"
+        initKeys("Chatgpt")
+        local b=client("firefox",m)
+        w.monitor=m;w.workspace.id=b.workspace.id;w.active=false
+        windows={w,b}
+        assert(keys.keyboard(w,"up") and w.fullscreen==1)
+        b.tags={"aetheris-dialog"}
+        assert(not keys.pairOnOpen(w,b) and w.fullscreen==1)
+        b.tags={}
+        b.workspace.id=b.workspace.id+4
+        assert(not keys.pairOnOpen(w,b) and w.fullscreen==1)
+        b.workspace.id=w.workspace.id
+        b.class="steam_app_1808500"
+        assert(not keys.pairOnOpen(w,b) and w.fullscreen==1)
+        b.class="firefox"
+        mode="1";assert(not keys.pairOnOpen(w,b))
+        mode="2";assert(not keys.pairOnOpen(w,b))
+        mode="0";assert(keys.pairOnOpen(w,b))
+        slot(w,1,1);slot(b,1,2)
+        assert(offer=="" and b.active and not w.active)
+        if m==left then assert(keys.keyboard(w,"right"));rect(w,initial) end
+    end
+    for _,preset in ipairs({"0","1"}) do
+        mode=preset
+        for _,enabled in ipairs({true,false}) do
+            on=enabled
+            for index,side in ipairs({"left","right"}) do
+                initKeys()
+                assert(keys.keyboardAllowed(w) and not keys.keyboard(w,"down"))
+                assert(keys.keyboard(w,side));slot(w,1,index)
+                assert(keys.keyboard(w,"up"));slot(w,3,index)
+                assert(keys.keyboard(w,"down"));slot(w,1,index)
+                assert(keys.keyboard(w,"down"));slot(w,3,index+2)
+                assert(keys.keyboard(w,"up"));slot(w,1,index)
+                assert(keys.keyboard(w,index==1 and "right" or "left"));rect(w,initial)
+                assert(keys.keyboard(w,"up") and w.fullscreen==1 and keys.keyboardAllowed(w))
+                assert(keys.keyboard(w,"up") and keys.keyboard(w,"down") and w.fullscreen==0)
+                rect(w,initial)
+                assert(not keys.keyboard(w,"down"))
+                assert(keys.keyboard(w,"up") and keys.keyboard(w,side) and w.fullscreen==0)
+                slot(w,1,index)
+            end
+            for id,shape in ipairs(layouts.shapes) do
+                for index=1,#shape do
+                    initKeys()
+                    assert(keys.keyboardLayout(w,id,index))
+                    if id==9 then assert(w.fullscreen==1) else slot(w,id,index) end
+                end
+            end
+        end
+    end
+    on=true
+    initKeys()
+    for _,args in ipairs({{0,1},{1,0},{9,2},{10,1},{3,5},{1.5,1},{"1",2},{1,{}},{}}) do
+        assert(not keys.keyboardLayout(w,table.unpack(args)));rect(w,initial)
+    end
+    assert(not keys.keyboard(w,"bad") and not keys.transfer(w,"down"))
+    mode="2"
+    assert(not keys.keyboardAllowed(w) and not keys.keyboard(w,"left") and not keys.transfer(w,"right"))
+    mode="0"
+    for _,class in ipairs({"gamescope","steam_app_21","steam_proton","pinentry","org.quickshell","polkit-agent"}) do
+        initKeys(class)
+        assert(not keys.keyboardAllowed(w) and not keys.keyboardLayout(w,1,1))
+    end
+    for _,change in ipairs({
+        function(v)v.fullscreen=2 end,function(v)v.fullscreen_client=2 end,
+        function(v)v.workspace.special=true end,function(v)v.workspace.visible=false end,
+        function(v)v.hidden=true end,function(v)v.tags={"game"} end,function(v)v.tags={"aetheris-dialog"} end,
+        function(v)v.pinned=true end,function(v)v.group={} end,function(v)v.accepts_input=false end,
+        function(v)v.content_type="game"end,function(v)windows={}end,
+        function(v)v.workspace.fullscreen_window=client()end,
+        function(v)keys.start(v,true)end,
+    }) do
+        initKeys()
+        change(w)
+        assert(not keys.keyboardAllowed(w) and not keys.keyboard(w,"up") and not keys.transfer(w,"right"))
+    end
+    initKeys()
+    w.floating=false
+    assert(keys.keyboard(w,"right") and w.floating)
+    assert(keys.keyboard(w,"left") and not w.floating)
+    initKeys()
+    place((layouts.partition(snap.area(left),1,1)))
+    assert(keys.keyboard(w,"up") and keys.keyboard(w,"down"))
+    assert(keys.keyboard(w,"right") and w.at.x>71 and w.at.y>21)
+    assert(keys.keyboard(w,"left"))
+    place(initial)
+    assert(not keys.keyboard(w,"down"))
+    assert(updateCount>0)
+    print("Atajos en dos modos, nueve plantillas, restauración de mosaico, recarga y exclusiones correctas.")
+
+    initKeys()
+    local far={name="extra",x=-1920,y=-190,size=right.size,reserved=right.reserved,active_workspace={id=3}}
+    local mirror={name="clon",x=2560,y=0,size=right.size,reserved=right.reserved,is_mirror=true}
+    output={mirror,right,far,left}
+    assert(keys.transfer(w,"left") and w.monitor==far)
+    rect(w,{x=-1679,y=-110,w=830,h=668},1)
+    assert(not keys.transfer(w,"left") and keys.transfer(w,"right") and w.monitor==left)
+    rect(w,initial,1)
+    assert(keys.keyboard(w,"up") and keys.transfer(w,"right") and w.fullscreen==1 and w.monitor==right)
+    assert(keys.keyboard(w,"down") and w.fullscreen==0)
+    rect(w,{x=2801,y=80,w=830,h=668},1)
+    assert(keys.keyboard(w,"right") and keys.transfer(w,"left"))
+    slot(w,1,2)
+    assert(keys.keyboard(w,"left"));rect(w,initial,1)
+    assert(keys.keyboardLayout(w,6,2) and keys.transfer(w,"right"))
+    slot(w,6,2)
+    assert(keys.keyboard(w,"down"));rect(w,{x=2801,y=80,w=830,h=668},1)
+    initKeys()
+    assert(keys.keyboard(w,"up"))
+    right.active_special_workspace={id=-42}
+    assert(not keys.transfer(w,"right") and w.fullscreen==1)
+    right.active_special_workspace=nil
+    right.active_workspace.fullscreen_window={fullscreen=2}
+    assert(not keys.transfer(w,"right") and w.fullscreen==1)
+    right.active_workspace.fullscreen_window=nil
+    right.enabled=false
+    assert(not keys.transfer(w,"right") and w.fullscreen==1)
+    right.enabled=true
+    rejectMove=true
+    assert(not keys.transfer(w,"right") and w.monitor==left and w.fullscreen==1)
+    rejectMove=false
+    initKeys()
+    w.floating=false
+    assert(keys.transfer(w,"right") and w.monitor==right and not w.floating)
+    print("Transferencia proporcional entre tres pantallas con desfases, espejo, maximizado y fallos correctos.")
+
+    initKeys()
+    local retina={name="hidpi",x=2560,y=0,size={width=3840,height=2160},reserved=right.reserved,
+        scale=2,active_workspace={id=4}}
+    local portrait={name="rotado",x=4480,y=-180,size={width=2560,height=1440},reserved=left.reserved,
+        transform=1,scale=1.25,active_workspace={id=5}}
+    output={portrait,retina,left}
+    for _,transform in ipairs({1,3,5,7}) do
+        portrait.transform=transform
+        local width,height=snap.logicalSize(portrait)
+        assert(width==1152 and height==2048)
+        target(portrait,5631,1867,5087,850,524,997)
+    end
+    target(retina,4479,1079,3551,546,908,513)
+    assert(keys.keyboard(w,"right") and keys.transfer(w,"right") and w.monitor==retina)
+    rect(w,{x=3551,y=21,w=908,h=1038})
+    assert(keys.transfer(w,"right") and w.monitor==portrait)
+    rect(w,{x=5087,y=-159,w=524,h=2006})
+    assert(keys.transfer(w,"left") and w.monitor==retina)
+    slot(w,1,2)
+    assert(keys.transfer(w,"left") and w.monitor==left)
+    slot(w,1,2)
+    output={left,right}
+    print("Escala 2×, 1,25×, cuatro rotaciones y márgenes lógicos de pantalla correctos.")
+
+    local function token()return assert(offer:match("^(%d+%-%d+)")) end
+    local function use(v,pos)return keys.choose(token(),v.address,v.pid,pos) end
+    for side=1,2 do
+        for pos=0,2 do
+            initKeys()
+            local v,u=client("files"),client("foot")
+            windows={w,v,u}
+            assert(keys.keyboardLayout(w,1,side) and offer:find("zones:12",1,true))
+            assert(use(v,pos))
+            if pos==0 then
+                slot(v,1,3-side)
+                keys.refresh()
+                assert(regions=="asus 1299 21 12 1398")
+            else
+                slot(v,3,3-side+(pos-1)*2)
+                assert(not offer:find("zones:") and use(u,0))
+                slot(u,3,3-side+(2-pos)*2)
+            end
+            assert(offer=="")
+        end
+        for pos=3,4 do
+            initKeys()
+            local v,u=client("files"),client("foot")
+            windows={w,v,u}
+            assert(keys.keyboardLayout(w,2,side) and offer:find("zones:34",1,true))
+            assert(use(v,pos) and use(u,0))
+            slot(v,3,(2-side)*2+pos-2)
+            slot(u,3,(2-side)*2+5-pos)
+            assert(offer=="")
+        end
+    end
+    for index=1,4 do
+        initKeys()
+        local v,u=client("files"),client("foot")
+        windows={w,v,u}
+        assert(keys.keyboardLayout(w,3,index) and offer:find("zones:12",1,true))
+        assert(use(v,0) and use(u,0))
+        slot(v,1,(index%2)+1)
+        slot(u,3,index<=2 and index+2 or index-2)
+    end
+    initKeys()
+    local upper,lower,last=client("files"),client("foot"),client("notes")
+    windows={w,upper,lower,last}
+    assert(keys.keyboardLayout(w,6,1) and use(upper,1) and use(lower,0) and use(last,0))
+    assert(upper.at.x==lower.at.x and upper.at.y+upper.size.y+12==lower.at.y)
+    assert(lower.at.x+lower.size.x+12==last.at.x and offer=="")
+    slot(last,6,3)
+    initKeys()
+    windows={w,client("editor")}
+    assert(keys.keyboard(w,"left") and offer~="")
+    events["monitor.layout_changed"]()
+    assert(offer=="")
+    for _,position in ipairs({-1,3,8,1.5,"1",{},false}) do
+        initKeys()
+        local v=client("files")
+        windows={w,v}
+        assert(keys.keyboard(w,"left") and not use(v,position))
+        rect(v,initial)
+    end
+    for _,switch in ipairs({"assist","snap"}) do
+        initKeys()
+        windows={w,client("editor")}
+        on,assist=switch~="snap",switch~="assist"
+        assert(keys.keyboard(w,"right") and offer=="")
+        on,assist=true,true
+    end
+    local function minimized(ws)
+        local v=client("foot")
+        v.accepts_input,v.visible=false,false
+        v.workspace={id=-ws,special=true,visible=false,name="special:aetheris-min-"..ws.."-1"}
+        return v
+    end
+    for _,change in ipairs({"normal","origin","pid","hidden","identity"}) do
+        initKeys()
+        local v,u=minimized(1),minimized(2)
+        windows={w,v,u,client("pinentry-qt"),client("steam_app_42")}
+        assert(keys.keyboard(w,"right"))
+        assert(offer:find("zones:12 "..v.address..":"..v.pid.."$") and not restored)
+        if change=="normal" then
+            assert(use(v,2) and restored==v and offer=="")
+            slot(v,3,3)
+        else
+            if change=="origin" then v.workspace.name=u.workspace.name
+            elseif change=="pid" then v.pid=v.pid+1
+            elseif change=="hidden" then v.hidden=true
+            else v.stable_id="reused" end
+            assert(not use(v,2) and not restored)
+        end
+    end
+    print("Huecos parciales, selección sucesiva, divisor, preferencias y minimizadas con identidad válida correctas.")
+end

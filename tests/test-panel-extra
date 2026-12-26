@@ -1,0 +1,150 @@
+#!/usr/bin/python -I
+"""Ensaya las pestañas, los temporizadores y las utilidades solo en una copia temporal."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name("test-personalizacion-extra")))
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.dashboard as Dash
+import qs.modules.dashboard.media as Media
+import qs.modules.osd as Osd
+import qs.modules.utilities as Utilities
+
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0]; dashboard: true }
+    ScreenState { id: utils; modelData: Quickshell.screens[0]; utilities: true }
+    Window {
+        visible: true
+        width: 1520; height: 900
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Dash.Content { id: main; x:12; y:12; screenState: state; facePicker: null }
+            Media.Details { id: player; x:24; y:565; width:460 }
+            Osd.Wrapper { id: osd; screen: Quickshell.screens[0]; sidebarOrSessionVisible: false; screenState: state }
+            Osd.Content { id: sliders; x:655; y:548; screenState: state; monitor:null; volume:0.65; muted:false; sourceVolume:0.72; sourceMuted:false; brightness:0.8 }
+            Utilities.Wrapper {
+                id: card; screenState: utils; popouts: null
+                x:1060; y:10; horizontalStretch: 1
+                sidebar: QtObject { property bool shouldBeActive: false; property real width: 412; property real offsetScale: 1 }
+            }
+        }
+        Timer {
+            id: rapid
+            interval: 65; repeat: true
+            property int step
+            readonly property var order: [3,0,2,1,3,2,0,1,2,3,0]
+            onTriggered: {
+                state.dashboardTab = order[step++]
+                if (step === order.length) {
+                    stop()
+                    finish.start()
+                }
+            }
+        }
+        Timer {
+            id: finish
+            interval: 850
+            onTriggered: {
+                if (main.currentPanel !== "dashboard" || !main.testAligned || main.testLoaded !== 1)
+                    console.error("ERROR transición rápida", main.currentPanel, main.testLoaded, main.testAligned)
+                console.info("PERSONALIZACION_OK")
+                QUIT_ACTION
+            }
+        }
+        Timer {
+            id: steps; interval: 670; running: true; repeat: true
+            property int step
+            property int ticks
+            onTriggered: {
+                console.info("PAGE", main.currentPanel, main.width, main.height, card.width, card.height, state.osd, Weather.testCalls)
+                if (main.width <= 0 || main.height <= 0 || !main.testAligned) console.error("ERROR dimensiones", main.testAligned)
+                if (main.testLoaded !== 1) console.error("ERROR paneles cargados", main.testLoaded)
+                if (step === 0) {
+                    if (Weather.testCalls !== 1 || !main.showPlayer || !main.panelOpen || main.mediaTicks < 1) console.error("ERROR resumen")
+                    if (player.lengthStr(3605.5) !== "1:00:05" || player.lengthStr(-1) !== "--:--" || player.lengthStr(0) !== "0:00")
+                        console.error("ERROR duración")
+                    GlobalConfig.osd.enabled = false
+                    osd.show()
+                    if (state.osd) console.error("ERROR OSD desactivado")
+                    GlobalConfig.osd.enabled = true
+                    GlobalConfig.osd.hideDelay = 200
+                    osd.show()
+                    osd.hovered = true
+                    state.dashboardTab = 1
+                    card.props.recordingConfirmDelete = Quickshell.env("HOME") + "/ficticio #1.mp4"
+                } else if (step === 1) {
+                    if (main.currentPanel !== "queue_music" || !state.osd || !main.showPlayer)
+                        console.error("ERROR reproductor u OSD")
+                    osd.hovered = false
+                    state.dashboardTab = 2
+                    ticks = main.mediaTicks
+                    GlobalConfig.utilities.enabled = false
+                    if (card.shouldBeActive || card.props.recordingConfirmDelete) console.error("ERROR cierre de utilidades")
+                } else if (step === 2) {
+                    if (main.currentPanel !== "speed" || main.showPlayer || state.osd || main.mediaTicks !== ticks) console.error("ERROR rendimiento o fin de OSD")
+                    Weather.city = "Una ciudad de nombre largo para probar el ajuste de texto sin solapar los horarios de salida y puesta del sol"
+                    Weather.forecast = [{date:"2026/12/26", icon:"sunny", minTempC:3,maxTempC:16}]
+                    state.dashboardTab = 3
+                    GlobalConfig.utilities.enabled = true
+                    GlobalConfig.utilities.cards.keepAwake = false
+                    GlobalConfig.utilities.cards.quickToggles = false
+                    GlobalConfig.utilities.cards.recorder = false
+                    if (card.shouldBeActive) console.error("ERROR panel sin tarjetas")
+                } else if (step === 3) {
+                    if (main.currentPanel !== "cloud" || main.showPlayer || Weather.testCalls !== 2 || main.mediaTicks !== ticks) console.error("ERROR previsión")
+                    GlobalConfig.dashboard.showWeather = false
+                    GlobalConfig.dashboard.showMedia = false
+                    GlobalConfig.dashboard.showPerformance = false
+                    GlobalConfig.utilities.cards.keepAwake = true
+                    GlobalConfig.utilities.cards.quickToggles = true
+                    GlobalConfig.utilities.cards.recorder = true
+                } else {
+                    if (state.dashboardTab !== 0 || main.currentPanel !== "dashboard" || !card.shouldBeActive) console.error("ERROR cambio de pestañas")
+                    state.dashboard = false
+                    if (main.showPlayer) console.error("ERROR temporizador oculto")
+                    stop()
+                    GlobalConfig.dashboard.showWeather = true
+                    GlobalConfig.dashboard.showPerformance = true
+                    GlobalConfig.dashboard.showMedia = true
+                    state.dashboard = true
+                    rapid.start()
+                }
+                step++
+            }
+        }
+    }
+}
+'''
+def fixture(conf, td, replace):
+    test['settings_fixture'](conf,td,replace)
+    # Qt's offscreen software renderer does not execute the rounded-mask shader.
+    replace('components/ClipRect.qml', 'hideSource: true','hideSource: false')
+    replace('components/ClipRect.qml', 'id: contentItem', 'id: contentItem; clip: true')
+    replace('modules/dashboard/dash/User.qml', '`${Paths.home}/.face`', '""')
+    replace('modules/dashboard/Content.qml', '    id: root', """    id: root
+    property int mediaTicks
+    readonly property bool testAligned: !!view.currentItem && Math.abs(view.contentX - view.currentItem.x) < 1
+    readonly property int testLoaded: Array.from({length: repeater.count}, (_, i) => repeater.itemAt(i)?.children?.[0]?.active).filter(Boolean).length""")
+    # Exercise the real media timer without attaching a player to D-Bus.
+    replace('modules/dashboard/Content.qml', '!!Players.active?.isPlaying && !!Players.active?.positionSupported', 'true')
+    replace('modules/dashboard/Content.qml', 'Players.active?.positionChanged()', 'root.mediaTicks++')
+    # Keep a deterministic date, independent of the host clock and teardown order.
+    clock = conf/'services/Time.qml'
+    clock.write_text(clock.read_text().split('    SystemClock {')[0]
+        .replace('property alias enabled: clock.enabled','property bool enabled: true')
+        .replace('clock.date', 'new Date(2026, 11, 26, 13, 30, 45)')
+        .replace('clock.hours', '13').replace('clock.minutes', '30').replace('clock.seconds', '45') + '}\n')
+    replace('services/Weather.qml','    function reload(): void {','    property int testCalls\n    function reload(): void { testCalls++; return;')
+    replace('services/Weather.qml','    function fetchWeatherData(): void {','    function fetchWeatherData(): void { return;')
+    replace('modules/utilities/Wrapper.qml','required property Sidebar.Wrapper sidebar','required property var sidebar')
+    replace('modules/osd/Wrapper.qml','Brightness.getMonitorForScreen(root.screen)','null')
+    replace('modules/osd/Content.qml','!!Audio.source?.audio','true')
+    replace('modules/osd/Content.qml','!!Audio.sink?.audio','true')
+    replace('modules/osd/Content.qml','!!root.monitor','true')
+    replace('modules/osd/Content.qml','Config.osd.enableMicrophone &&','true &&')
+test['probe'](qml, fixture, 'extra-personalizacion-panel.png', 'Paneles · cuatro pestañas, cierre de utilidades, reproducción y temporizador del OSD verificados.')

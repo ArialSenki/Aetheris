@@ -1,0 +1,88 @@
+#!/usr/bin/python -I
+"""Comprueba el lanzador, el selector y los detalles sin lanzar aplicaciones ni capturar pantallas."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))["probe"]
+SOURCE = """import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.modules.launcher as Launch
+import qs.modules.launcher.services as Services
+import qs.modules.windowinfo as Info
+import qs.modules.areapicker as Area
+ShellRoot {
+    id: root
+    ScreenState { id: state; modelData: Quickshell.screens[0]; launcher: true }
+    Launch.Content {
+        id: launcher
+        screenState: state
+        panels: ({bar: {implicitWidth: 60}, popouts: {hasCurrent:false}, utilities: {shouldBeActive:false}})
+        maxHeight: 700
+        maxWidth: 560
+    }
+    Item {
+        width: 440
+        height: 190
+        Info.Buttons {
+            id: buttons
+            client: ({address: "0xa1b2", lastIpcObject: {workspace: {id: 24}, floating: true}})
+        }
+    }
+    LazyLoader {
+        id: dummy
+        property bool freeze: false
+        property bool closing: false
+        property bool clipboardOnly: true
+        property bool capturing: false
+        Item {}
+    }
+    Area.Picker { id: picker; loader: dummy; screen: state.modelData }
+    function check(ok, label) {
+        if (!ok) console.error("FALLO", label)
+    }
+    Timer {
+        interval: 600
+        running: true
+        repeat: true
+        property int step: 0
+        onTriggered: {
+            if (step++ === 0) {
+                root.check(launcher.category === 0 && launcher.categories.length > 1, "categorías")
+                launcher.cycleCategory(1)
+                root.check(launcher.category === 1, "siguiente")
+                for (const [q, page] of [["240 Hz",4],["alt tab",14],["wi-fi",1],["micrófono",3],["aur",12]]) {
+                    const results = Services.Actions.matches(launcher.prefix+q)
+                    root.check(results.some(a=>a.settingsPage === page), "buscar "+q)
+                }
+                root.check(buttons.address === "a1b2" && buttons.enabled && buttons.firstWorkspace === 21, "ventana local")
+                buttons.client = null
+                root.check(!buttons.enabled, "ventana cerrada")
+                picker.clients = [{lastIpcObject: {at:[20,40], size:[320,200]}}]
+                picker.checkClientRects(22,42)
+                root.check(picker.onClient && picker.captureRect.width === 320, "ventana")
+                picker.checkClientRects(340,43)
+                root.check(!picker.onClient && !picker.captureRect.width, "fuera de la ventana")
+                picker.sx = 100.6; picker.sy = 80.4; picker.ex = -20; picker.ey = -30
+                root.check(picker.captureRect.width === 100 && picker.captureRect.height === 80, "recorte")
+                return
+            }
+            if (step === 2) {
+                launcher.cycleCategory(-1)
+                root.check(launcher.category === 0, "anterior")
+                return
+            }
+            GlobalConfig.launcher.actionPrefix = ""
+            root.check(launcher.category === 0 && launcher.categories.length === 1, "prefijo vacío")
+            console.info("OK_EXTRA")
+            Qt.quit()
+        }
+    }
+}
+"""
+
+probe(SOURCE, "OK_EXTRA")
+print("Verificados lanzador, búsquedas, detalles y recorte simulado en Qt aislado.")

@@ -1,0 +1,152 @@
+#!/usr/bin/python -I
+"""Controles del panel con dos reproductores simulados, sin audio ni bus MPRIS."""
+from pathlib import Path
+import runpy
+
+root=Path(__file__).resolve().parents[1]
+probe=runpy.run_path(str(root/'tests/test-barra-extra'))['probe']
+
+def setup(conf):
+    (conf.parent/'state/aetheris').mkdir(parents=True)
+    (conf.parent/'config/aetheris').mkdir(parents=True)
+    (conf/'services/Players.qml').write_text("""pragma Singleton
+import QtQuick
+import Quickshell
+Singleton {
+    property var active:null
+}
+""")
+
+source="""import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Quickshell.Services.Mpris
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.dashboard.media as Media
+ShellRoot {
+    component Simulated: QtObject {
+        property bool isPlaying:false
+        property int uniqueId:1
+        property real position:4
+        property real length:120
+        property real volume:0.72
+        property string trackTitle:"Reproductor de prueba"
+        property string trackArtist:"Vídeo de ejemplo"
+        property string trackAlbum:"Prueba local"
+        property bool positionSupported:true
+        property bool volumeSupported:true
+        property bool shuffleSupported:true
+        property bool loopSupported:true
+        property bool canSeek:true
+        property bool canControl:true
+        property bool canGoNext:true
+        property bool canGoPrevious:false
+        property bool canTogglePlaying:true
+        property int skips:0
+        property bool shuffle:false
+        property int loopState:MprisLoopState.None
+        function previous(){--skips}
+        function next(){++skips}
+        function togglePlaying(){isPlaying=!isPlaying}
+    }
+    Simulated { id: first }
+    Simulated { id: other }
+    Window {
+        visible:true
+        width:550; height:390
+        Media.Details {id: panel; width:298; anchors.centerIn:parent}
+        TestCase{ id: qt; name:"Controles"; when:windowShown;function test_ready(){} }
+        Timer{
+            property int step
+            interval:220;repeat:true;running:true
+            function verify(ok,msg){
+                if (!ok){
+                    console.error("FALLO",step,msg)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            function get(name){return qt.findChild(panel,"media"+name)}
+            onTriggered:{
+                const position=get("Position"),volume=get("Volume"),mute=get("Mute")
+                const back=get("Rewind"),forward=get("Forward")
+                switch(step){
+                case 0:
+                    verify(!position.enabled && !volume.enabled && back.disabled && forward.disabled,"sin reproductor")
+                    Players.active=first
+                    break
+                case 1:
+                    verify(panel.implicitHeight < 288 && get("Play").width>=40 && volume.width>60,"ajuste en 298 px")
+                    qt.mouseClick(forward)
+                    verify(first.position===14,"avanzar")
+                    qt.mouseClick(back)
+                    qt.mouseClick(back)
+                    verify(first.position===0 && back.disabled,"límite inferior")
+                    first.position=119
+                    qt.mouseClick(forward)
+                    verify(first.position===120 && forward.disabled,"límite superior")
+                    qt.mouseClick(mute)
+                    verify(first.volume===0,"silencio")
+                    qt.mouseClick(mute)
+                    verify(first.volume===0.72,"restaurar volumen")
+                    qt.mouseClick(get("Play"))
+                    qt.mouseClick(get("Previous"))
+                    qt.mouseClick(get("Next"))
+                    verify(first.isPlaying && first.skips===1,"control de reproducción")
+                    qt.mouseClick(get("Shuffle"))
+                    qt.mouseClick(get("Loop"))
+                    verify(first.shuffle && first.loopState===MprisLoopState.Track,"aleatorio y repetición")
+                    break
+                case 2:
+                    qt.mouseClick(position,Math.round(position.width/2),position.height/2)
+                    verify(Math.abs(first.position-60)<1,"buscar con ratón")
+                    qt.mouseClick(volume,Math.round(volume.width/3),volume.height/2)
+                    verify(Math.abs(first.volume-1/3)<0.02,"volumen con ratón")
+                    position.forceActiveFocus()
+                    const current=first.position
+                    qt.keyClick(Qt.Key_Right)
+                    verify(first.position===current+10,"teclado")
+                    qt.mousePress(position,5,6)
+                    verify(position.dragging,"inicio del arrastre")
+                    first.uniqueId++
+                    qt.mouseRelease(position,5,6)
+                    verify(first.position===current+10,"cambio de pista durante arrastre")
+                    qt.mousePress(volume,5,6)
+                    Players.active=other
+                    qt.mouseRelease(volume,5,6)
+                    verify(other.volume===0.72,"cambio de reproductor durante arrastre")
+                    break
+                case 3:
+                    other.length=0
+                    other.volumeSupported=false
+                    other.canGoNext=false
+                    other.shuffleSupported=false
+                    other.loopSupported=false
+                    verify(!position.enabled && !volume.enabled && back.disabled && forward.disabled && get("Next").disabled && get("Shuffle").disabled && get("Loop").disabled,"acciones no admitidas")
+                    other.length=50
+                    other.positionSupported=false
+                    verify(!position.enabled,"posición desconocida")
+                    other.positionSupported=true
+                    other.canControl=false
+                    verify(get("Play").disabled && !position.enabled,"solo lectura")
+                    other.canControl=true
+                    panel.selected=false
+                    verify(!position.enabled && !position.animateWave && get("Play").disabled,"oculto")
+                    Players.active=null
+                    console.info("OK_MULTIMEDIA")
+                    Qt.quit()
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}"""
+if __name__=="__main__":
+    result=probe(source,'OK_MULTIMEDIA',setup)
+    if any(warning in result for warning in ("Unable to assign","Required property","Detected recursive","Cannot set", "Detected anchors")):
+        raise SystemExit(result)
+    print("Multimedia · controles, saltos, teclado, arrastres, niveles y cambios de pista verificados en Qt aislado.")

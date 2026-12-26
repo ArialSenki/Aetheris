@@ -1,0 +1,657 @@
+#!/usr/bin/python -I
+"""Valida preferencias, rollback y configuración del compositor en un HOME temporal."""
+from pathlib import Path
+import tempfile, os, runpy, subprocess as sp, shutil
+from unittest.mock import patch
+repo=Path(__file__).resolve().parents[1]
+profile=Path.home()/'.config/aetheris'
+with tempfile.TemporaryDirectory() as name:
+    h=Path(name)
+    cfg=h/'.config/aetheris'
+    cfg.mkdir(parents=True)
+    env=dict(os.environ, HOME=name, XDG_CONFIG_HOME=str(h/'.config'), HYPRLAND_INSTANCE_SIGNATURE='',
+             XDG_RUNTIME_DIR=name, AETHERIS_SESSION=str(h/'prefix'))
+    with patch.dict(os.environ,env):
+        mod=runpy.run_path(str(repo/'mantenimiento/ventanas.py'))
+        change=mod['change']
+        with patch.object(sp,'check_output',return_value='ok') as execute:
+            assert change(['status'])=='0 0 0 1' and not execute.called
+            assert change(['0','2'])=='2 1 0 1'
+            assert change(['status'])=='2 1 0 1'
+            assert change(['0','1'])=='1 0 1 1'
+            assert change(['1','1'])=='1 1 1 1'
+            assert change(['2','0'])=='1 1 0 1'
+            assert change(['3','0'])=='1 1 0 0'
+            assert change(['0','0'])=='0 0 0 0'
+            assert change(['4','0'])=='0 0 0 0 0'
+            assert change(['0','1'])=='1 0 1 0 0'
+            assert change(['0','0'])=='0 0 0 0 0'
+            assert change(['4','1'])=='0 0 0 0 1'
+            assert change(['5','0'])=='0 0 0 0 1 0'
+            assert change(['0','1'])=='1 0 1 0 1 0'
+            assert change(['0','0'])=='0 0 0 0 1 0'
+            execute.side_effect=['error','ok']
+            try: change(['0','1'])
+            except RuntimeError: pass
+            else: raise AssertionError('Cambio rechazado por Hyprland')
+            assert change(['status'])=='0 0 0 0 1 0'
+            execute.side_effect=None
+            execute.return_value='ok'
+            assert change(['6','0'])=='0 0 0 0 1 0 0'
+            assert change(['0','1'])=='1 0 1 0 1 0 0'
+            assert change(['6','1'])=='1 0 1 0 1 0 1'
+            assert change(['7','0'])=='1 0 1 0 1 0 1 0'
+            assert change(['0','2'])=='2 1 0 0 1 0 1 0'
+            assert change(['7','1'])=='2 1 0 0 1 0 1 1'
+            assert change(['0','0'])=='0 0 0 0 1 0 1 1'
+            assert change(['8','0'])=='0 0 0 0 1 0 1 1 0'
+            assert change(['0','1'])=='1 0 1 0 1 0 1 1 0'
+            assert change(['8','1'])=='1 0 1 0 1 0 1 1 1'
+            assert change(['9','0'])=='1 0 1 0 1 0 1 1 1 0'
+            assert change(['9','1'])=='1 0 1 0 1 0 1 1 1 1'
+            assert change(['10','0'])=='1 0 1 0 1 0 1 1 1 1 0'
+            assert change(['10','1'])=='1 0 1 0 1 0 1 1 1 1 1'
+            assert change(['11','1'])=='1 0 1 0 1 0 1 1 1 1 1 1'
+            assert change(['0','0'])=='0 0 0 0 1 0 1 1 1 1 1 1'
+            assert change(['11','0'])=='0 0 0 0 1 0 1 1 1 1 1 0'
+            assert change(['12','1'])=='0 0 0 0 1 0 1 1 1 1 1 0 1'
+            assert change(['11','1'])=='0 0 0 0 1 0 1 1 1 1 1 1 1'
+            assert change(['12','0'])=='0 0 0 0 1 0 1 1 1 1 1 1 0'
+            assert change(['14','0']).endswith(' 1 0 1 0')
+            assert change(['13','0']).endswith(' 1 0 0 0')
+            for args in (['4','2'], ['5','2'], ['6','2'], ['7','2'], ['8','2'], ['9','2'], ['15','1'], ['14','2'], ['13','2'], ['12','2'], ['11','2'], ['10','2'], ['0','3'], ['2','2'], ['1','2'], ['x','1'], ['01','1'], ['1','1)']):
+                try: change(args)
+                except ValueError: pass
+                else: raise AssertionError('Entrada no válida')
+    print("Preferencias de ventanas y reversión correctas.")
+    if (profile/'hypr').is_dir():
+        shutil.copytree(profile/'hypr',cfg/'hypr')
+        for f in ('hypr-vars.lua','hypr-user.lua'):
+            shutil.copy2(profile/f,cfg/f)
+        main=cfg/'hypr/hyprland.lua'
+        hook=runpy.run_path(str(repo/'perfil.py'))['WINDOW_SETUP']
+        if hook not in main.read_text():
+            main.write_text(main.read_text()+hook)
+        src=h/'prefix/lib/mantenimiento'
+        shutil.copytree(repo/'mantenimiento',src)
+        picker=h/'.config/quickshell/aetheris/modules/windowpicker/WindowPicker.qml'
+        picker.parent.mkdir(parents=True)
+        shutil.copy2(repo/'shell/modules/windowpicker/WindowPicker.qml',picker)
+        with (src/'perfil.lua').open('a') as f:
+            f.write('\nassert(aetheris_windows)\naetheris_windows("2 1 0 1 1 1 1 1 0")\naetheris_windows("1 0 1 1 1 1 1 1 1")\naetheris_windows("0 1 0 0")\n')
+        check=sp.run(['Hyprland','--verify-config','-c',src/'perfil.lua'],env=env,capture_output=True,text=True,timeout=10)
+        assert not check.returncode and 'config ok' in check.stdout+check.stderr,(check.stdout+check.stderr)[-900:]
+        print("Hyprland acepta los tres modos de ventanas y los dos modos de Alt + Tab.")
+        # Simula el segundo callback al liberar, incluso lejos de la ventana.
+        fixture = r"""
+local bind, native, count, detached, windows = {}, {}, 0, 0, {}
+local p = {x=60,y=70}
+local events, config, raised, floated, current = {}, {}, nil, false, nil
+local timers={}
+local gameRules,entryEnabled={},false
+local warps,blocked=0,false
+package.loaded.variables={singleWindowGapsOut=17,windowGapsOut=9}
+package.loaded["hyprland.animations"]=true
+local pickerFade,windowFade,fixedEntry=false,false,false
+hl = {
+    on=function(name,cb)
+        local old=events[name]
+        events[name]=function(...) if old then old(...) end;cb(...) end
+    end,
+    timer=function(cb,opt)
+        local t={is_enabled=function(self)return self.enabled end,set_enabled=function(self,v)self.enabled=v end,set_timeout=function(self,ms)timers[ms]=self;self.delay=ms end,enabled=true,callback=cb}
+        timers[opt.timeout]=t
+        return t
+    end,
+    get_window=function(addr)
+        for _,w in ipairs(windows)do if "address:"..w.address==addr then return w end end
+    end,
+    get_active_window=function()return current end,
+    get_cursor_pos=function()return p end,
+    get_monitor_at_cursor=function()return {name="asus",x=0,y=0,size={width=2560,height=1440},
+        reserved={left=60,right=10,top=10,bottom=10}} end,
+    get_config=function(k)if k=="binds.drag_threshold" then return 3 end;return 1 end,
+    get_windows=function()return windows end,
+    bind=function(k,v)bind[k]=v end, unbind=function(k)bind[k]=nil end,
+    layer_rule=function(r)
+        if r.name=="aetheris-picker-fade" then
+            assert(r.match.namespace=="^caelestia-window-picker$" and r.animation=="fade")
+            pickerFade=true
+        end
+    end,
+    curve=function(name,r)
+        assert(name=="aetherisBlend" and r.type=="bezier" and r.points[1][1]==0.32 and r.points[2][1]==0.42)
+    end,
+    animation=function(r)
+        if r.leaf=="windowsIn" then
+            assert(r.enabled and r.style=="popin 100%" and r.bezier=="aetherisBlend" and r.speed==2.35)
+            fixedEntry=true
+            return
+        end
+        if r.leaf=="fadeSwitch" then assert(r.bezier=="aetherisBlend" and r.speed==1.6);return end
+        assert(r.leaf=="fadeIn" and r.bezier=="aetherisBlend" and r.speed==2.35)
+        windowFade=true
+    end,
+    workspace_rule=function(rule)
+        assert(rule.gaps_out==9 and config.general.float_gaps==9)
+        assert(rule.workspace=="w[tv1]s[false]" or (rule.workspace=="f[1]s[false]" and rule.float_gaps==9))
+    end,
+    window_rule=function(r)
+        if r.name=="aetheris-game-fade-in" then
+            assert(r.match.tag==r.name and r.sync_fullscreen==false and r.opaque==false and r.no_blur)
+            assert(r.match.fullscreen==false and r.opacity=="1 override 1 override 1 override")
+        elseif r.name=="aetheris-game-ramp" then
+            assert(r.match.tag==r.name and r.match.fullscreen==false and r.no_anim)
+            assert(r.opacity=="0.01 override 0.01 override 0.01 override")
+        end
+        if r.name=="aetheris-game-entry" then
+            assert(r.match.float==false and r.match.xwayland and r.animation=="popin 100%")
+            return {set_enabled=function(_,on)entryEnabled=on end}
+        end
+        if r.name:match("^aetheris%-game%-workspace%-") then
+            assert(r.float and r.enabled==false and r.match.class:match("negative:"))
+            return {set_enabled=function(_,on)gameRules[r.match.workspace]=on end}
+        end
+        return {set_enabled=function(_,on)floated=on end}
+    end, config=function(v)config=v end,
+    dsp={cursor={move=function(args)
+        assert(not args.relative)
+        p.x=args.x;p.y=args.y;warps=warps+1
+    end},focus=function(args)
+        if blocked then return end
+        current=args.window
+        for _,w in ipairs(windows)do w.active=w==current end
+        events["window.active"](current)
+    end,global=function()end,group={prev=function()end,next=function()end},window={cycle_next=function()end,
+        close=function()end, drag=function()return native end,
+        fullscreen_state=function(args)
+            assert(args.action=="set" and (args.client==args.window.fullscreen_client
+                or ((args.window.class=="Chatgpt" or args.window.restoreBox) and args.internal==1 and args.client==1 and args.window.active)))
+            args.window.fullscreen_client=args.client
+            local w=args.window
+            if w.restoreBox then
+                if args.internal==0 then
+                    w.size={x=w.restoreBox[3],y=w.restoreBox[4]}
+                    w.at={x=w.restoreBox[1],y=w.restoreBox[2]}
+                else
+                    assert(w.at.x==61 and w.at.y==11 and w.size.x==1810 and w.size.y==1010)
+                    w.restoreBox={61,11,1810,1010}
+                    w.size={x=1810,y=1010}; w.at={x=61,y=11}
+                end
+            end
+            args.window.fullscreen=args.internal
+            if args.internal==0 then
+                for _,v in ipairs(windows)do v.visible=true;v.accepts_input=true end
+            elseif args.internal>0 then
+                for _,v in ipairs(windows)do if v~=args.window then v.visible=false;v.accepts_input=false;v.allowed_over_fullscreen=false end end
+            end
+        end,
+        float=function(args) detached=detached+1; args.window.floating=args.action=="on" end,
+        tag=function(args)
+            local target,tags=args.tag:sub(2),{}
+            for _,tag in ipairs(args.window.tags or {}) do
+                if tag~=target then tags[#tags+1]=tag end
+            end
+            if args.tag:sub(1,1)=="+" then tags[#tags+1]=target end
+            args.window.tags=tags
+        end,
+        alter_zorder=function(args) if args.mode=="bottom" then assert(args.window.class=="steam_app_1808500");return end;assert(args.mode=="top");raised=args.window end,
+        resize=function(args)
+            assert(not args.relative)
+            if args.window.restoreBox or args.window.class=="steam_app_1808500" then args.window.size={x=args.x,y=args.y}
+            else assert(args.x==300 and args.y==200) end
+        end,
+        move=function(args)
+            if args.workspace then
+                assert(not args.follow and args.workspace=="special:aetheris-min-5-0")
+                args.window.workspace={name=args.workspace,special=true,id=-1}
+                events["window.move_to_workspace"](args.window)
+                return
+            end
+            assert(not args.relative)
+            if args.window.restoreBox or args.window.class=="steam_app_1808500" then args.window.at={x=args.x,y=args.y}
+            else assert(args.x==15 and args.y==10) end
+        end
+    }},
+    dispatch=function(v) if v==native then count=count+1 end end
+}
+dofile(arg[1])
+assert(pickerFade and windowFade and fixedEntry)
+local drag = bind['SUPER + mouse:272']
+assert(bind['SUPER + SHIFT + mouse:272']==native)
+local function tile(class) return {stable_id=class,address=class,at={x=15,y=10},size={x=300,y=200},visible=true,mapped=true,class=class} end
+windows={tile('steam_app_123')};drag()
+windows={tile('gamescope')};drag()
+windows={tile('juego')};windows[1].fullscreen=2;drag()
+windows={tile('oculta')};windows[1].hidden=true;drag()
+windows={};drag()
+assert(count==0 and detached==0)
+windows={tile('normal')};drag()
+p.x=600; drag()
+assert(count==2 and detached==1 and windows[1].floating)
+p.x=60
+windows={tile('fondo'), tile('ya flotante')};windows[2].floating=true
+drag();drag()
+assert(count==4 and detached==1 and not windows[1].floating)
+local tile1, float1, game = windows[1], windows[2], tile("steam_proton")
+table.insert(windows,game)
+aetheris_windows("2 1 0 1")
+drag();drag()
+assert(count==6 and detached==1 and not floated and not tile1.floating)
+aetheris_windows("1 0 1 1")
+assert(floated and tile1.floating and float1.floating and not game.floating)
+assert(config.input.float_switch_override_focus==0 and config.input.follow_mouse==2 and config.input.focus_on_close==2)
+assert(config.cursor.no_warps and not config.misc.mouse_move_focuses_monitor)
+events["window.active"](tile1);assert(raised==tile1)
+events["window.active"](float1);assert(raised==float1)
+events["window.active"](nil)
+tile1.fullscreen=2;events["window.active"](tile1);assert(raised==float1);tile1.fullscreen=0
+aetheris_windows("0 1 0 1")
+assert(not tile1.floating and float1.floating and not floated and #tile1.tags==0)
+assert(config.input.float_switch_override_focus==1 and config.input.follow_mouse==1)
+events["window.active"](tile1);assert(raised==float1)
+local function ordinary(name)
+    local w=tile(name)
+    w.pid=567;w.workspace={id=5};w.fullscreen=0
+    w.monitor={name="asus",x=0,y=0,size={width=1900,height=1080}}
+    return w
+end
+-- Exercise both sides, a higher-ranked client on another output, a
+-- minimized client, inactive closes and an ordinary desktop without a game.
+for _,mode in ipairs({"0","1","2"}) do
+    windows={};current=nil
+    aetheris_windows(mode.." 0 0 1")
+    for _,action in ipairs({"task","native","shortcut","close","inactive","other screen","desktop"}) do
+        local game,one,two,remote,mini=ordinary("steam_app_1808500"),ordinary("firefox"),ordinary("Chatgpt"),ordinary("Thunar"),ordinary("editor")
+        game.floating=true;game.size={x=1900,y=1080};game.fullscreen_client=2
+        game.tags={"aetheris-game-canvas","aetheris-game-full"}
+        remote.monitor.name="eDP-1";remote.focus_history_id=1
+        mini.workspace={name="special:aetheris-min-5-0",special=true,id=-1};mini.focus_history_id=2
+        two.floating=true;two.focus_history_id=4;two.size={x=914,y=1020};two.at={x=960,y=11}
+        one.active=true;one.floating=true;one.fullscreen_client=0
+        windows={game,one,two,remote,mini};current=one
+        if action=="desktop" then table.remove(windows,1) end
+        if action=="other screen" then game.monitor.name="eDP-1" end
+        local cursor=warps
+        if action=="close" then events["window.close"](one)
+        elseif action=="inactive" then
+            one.active=false;current=remote;remote.active=true;events["window.close"](one)
+        elseif action=="shortcut" then bind["ALT + F9"]()
+        elseif action=="task" then assert(aetheris_task_minimize(one.address,one.pid,one.stable_id))
+        else events["window.minimize"](one,true) end
+        if action~="close" and action~="inactive" then assert(one.workspace.special) end
+        if action=="inactive" then assert(current==remote)
+        elseif action=="desktop" or action=="other screen" then assert(current==one)
+        else assert(current==two and two.active) end
+        assert(two.size.x==914 and two.at.x==960 and game.fullscreen==0 and warps==cursor)
+    end
+end
+windows={};current=nil;aetheris_windows("0 1 0 1")
+local function reloadRules(preset,mutate)
+    events["config.unload"]()
+    if mutate then mutate() end
+    events,bind,timers={},{},{}
+    dofile(arg[1])
+    aetheris_windows(preset)
+    events["config.reloaded"]()
+    for _,w in ipairs(windows)do
+        for _,tag in ipairs(w.tags or {})do assert(not tag:match("^aetheris%-park%-v1%-")) end
+    end
+end
+do
+    local game,desk=ordinary("steam_app_1808500"),ordinary("Chatgpt")
+    local on,off="0 0 0 1 1 1 1 1 1 1 1 1 1","0 0 0 1 1 1 1 1 1 1 1 1 0"
+    windows={game,desk};game.active=true;current=game
+    game.size={x=1810,y=1010};game.fullscreen_client=0;game.fullscreen=1
+    desk.floating=true;desk.fullscreen_client=0
+    aetheris_windows(on)
+    assert(game.fullscreen==2 and game.fullscreen_client==0)
+    assert(aetheris_front(desk.address,desk.pid))
+    assert(game.fullscreen==0 and desk.active)
+    assert(game.floating and game.size.x==1900 and game.size.y==1080)
+    reloadRules(on)
+    assert(aetheris_front(game.address,game.pid))
+    assert(game.active and game.fullscreen==0 and timers[160].enabled)
+    assert(aetheris_front(desk.address,desk.pid))
+    assert(not timers[160].enabled and #desk.tags==0)
+    timers[160].callback();assert(desk.active and game.fullscreen==0)
+    assert(aetheris_front(game.address,game.pid))
+    timers[160].callback();assert(not timers[160].enabled and #desk.tags==0)
+    assert(game.fullscreen==2 and game.fullscreen_client==0)
+    aetheris_windows(off)
+    assert(game.fullscreen==1 and game.fullscreen_client==0)
+    game.fullscreen=2;game.fullscreen_client=2
+    aetheris_windows(on);aetheris_windows(off)
+    assert(game.fullscreen==2 and game.fullscreen_client==2)
+    game.fullscreen=0;game.fullscreen_client=0
+    game.floating=true;aetheris_windows(on);assert(game.fullscreen==0);aetheris_windows(off)
+    game.floating=false;game.size.x=420
+    aetheris_windows(on);assert(game.fullscreen==0);aetheris_windows(off)
+    current=nil;windows={};aetheris_windows("0 0 0 1")
+end
+do
+    local browser=ordinary("firefox")
+    browser.floating=true;browser.initial_title="Mozilla Firefox";browser.restoreBox={}
+    browser.monitor.reserved={left=60,right=10,top=10,bottom=10}
+    browser.size={x=548,y=296};windows={browser}
+    events["window.open"](browser)
+    assert(browser.size.x==1278 and browser.size.y==845)
+    browser.size={x=548,y=296};browser.initial_title="Picture-in-Picture"
+    events["window.open"](browser)
+    assert(browser.size.x==548 and browser.size.y==296)
+    browser.initial_title="Mozilla Firefox";browser.size={x=920,y=720}
+    events["window.open"](browser)
+    assert(browser.size.x==920 and browser.size.y==720)
+    windows={}
+end
+do
+    local on="0 0 0 1 1 1 1 1 1 1 1 1 1"
+    for _,scenario in ipairs({"entry","tab","close","other","native","native-tab","late-tab","handoff","remote-splash","maximize","disabled","splash","original"}) do
+        current=nil;windows={}
+        aetheris_windows(scenario=="disabled" and on.." 1 0" or scenario=="original" and "2"..on:sub(2) or on)
+        local game,desk=ordinary("steam_app_1808500"),ordinary("Chatgpt")
+        game.size={x=1810,y=1010};game.xwayland=true;game.fullscreen_client=0
+        desk.floating=true;desk.active=true;desk.fullscreen=1;desk.fullscreen_client=1
+        desk.restoreBox={-30,104,998,707};desk.at={x=61,y=11};desk.size={x=1810,y=1010}
+        windows={desk,game};current=desk
+        local delay=scenario=="handoff" and 255 or 105
+        if scenario=="handoff" or scenario=="remote-splash" then
+            local init=ordinary(game.class)
+            init.pid=568;init.address="init";init.stable_id="init";init.fullscreen_client=0
+            init.floating=true;init.size={x=900,y=506}
+            if scenario=="remote-splash" then init.monitor.name="eDP-1" end
+            table.insert(windows,init)
+        end
+        if scenario=="splash" then game.floating=true;game.size={x=900,y=506} end
+        events["window.open_early"](game)
+        desk.fullscreen=0;desk.fullscreen_client=0
+        desk.at={x=-30,y=104};desk.size={x=998,y=707}
+        hl.dsp.focus({window=game});events["window.open"](game)
+        local timer=timers[delay]
+        if scenario=="disabled" or scenario=="original" then
+            assert(not entryEnabled and game.fullscreen==2 and not game.floating)
+        elseif scenario=="splash" then
+            assert(game.fullscreen==0 and game.size.x==900 and (not timer or not timer.enabled))
+        else
+            assert(entryEnabled and timer.delay==delay and timer.enabled and game.fullscreen==0 and game.floating and game.active)
+            assert(game.size.x==1900 and game.size.y==1080 and desk.visible and desk.size.x==1810)
+            local function staging(tag)
+                for _,t in ipairs(game.tags) do if t==tag then return true end end
+                return false
+            end
+            local fade,ramp="aetheris-game-fade-in","aetheris-game-ramp"
+            assert(staging(fade) and staging(ramp))
+            if scenario=="native" or scenario=="native-tab" or scenario=="handoff" then game.fullscreen_client=2 end
+            local interrupt=scenario=="tab" or scenario=="native-tab" or scenario=="late-tab"
+            if scenario=="late-tab" then
+                timer.callback()
+                assert(timer.enabled and timer.delay==170 and staging(fade) and not staging(ramp))
+            end
+            if interrupt then
+                assert(aetheris_front(desk.address,desk.pid) and not timer.enabled)
+            elseif scenario=="close" then
+                events["window.close"](game);assert(not timer.enabled)
+            elseif scenario=="other" then game.workspace.id=6
+            elseif scenario=="maximize" then game.fullscreen_client=1 end
+            timer.callback()
+            if timer.enabled then
+                assert(timer.delay==170 and not staging(ramp) and staging(fade) and game.fullscreen==0)
+                timer.callback()
+            end
+            assert(not staging(fade) and not staging(ramp) and not timer.enabled)
+            local complete=scenario=="entry" or scenario=="native" or scenario=="handoff" or scenario=="remote-splash"
+            assert(game.fullscreen==(complete and 2 or 0))
+            if scenario=="native" or scenario=="handoff" then assert(game.fullscreen_client==2) end
+            if interrupt then
+                assert(desk.active and desk.fullscreen==1 and desk.size.x==1810)
+                assert(aetheris_front(game.address,game.pid))
+                timer.callback()
+                assert(game.fullscreen==2 and game.fullscreen_client==(scenario=="native-tab" and 2 or 0))
+            end
+        end
+        events["window.close"](game);events["window.close"](desk)
+    end
+    current=nil;windows={};aetheris_windows("0 0 0 1")
+end
+do
+    local game=ordinary("steam_app_1808500")
+    game.size={x=1810,y=1010};game.fullscreen_client=0
+    windows={game}
+    aetheris_windows("0 0 0 1")
+    assert(gameRules["5"] and not gameRules["6"])
+    game.workspace.id=6
+    events["window.move_to_workspace"](game)
+    assert(gameRules["6"] and not gameRules["5"])
+    aetheris_windows("2 1 0 1")
+    assert(not gameRules["6"])
+    aetheris_windows("0 0 0 1")
+    assert(gameRules["6"])
+    events["window.close"](game)
+    assert(not gameRules["6"])
+    game.floating=true
+    events["window.open"](game)
+    assert(not gameRules["6"])
+    game.floating=false; game.size.x=800
+    events["window.open"](game)
+    assert(not gameRules["6"])
+    windows={}
+end
+for _,preset in ipairs({"2 1 0 1","1 0 1 1","0 1 0 1"})do
+    windows={}
+    aetheris_windows(preset)
+    local quiet=ordinary("quiet")
+    windows={quiet}
+    quiet.floating=true;quiet.active=true;p.x=1800;p.y=750
+    local startWarps=warps
+    events["window.open"](quiet);timers[65].callback()
+    events["window.active"](quiet)
+    assert(warps==startWarps and config.cursor.no_warps)
+    aetheris_windows(preset.." 1 1 1 1 1 0")
+    assert(aetheris_front(quiet.address,quiet.pid) and warps==startWarps)
+    aetheris_windows(preset)
+    do
+        -- A hover is not a click. A click promotes a covered game without
+        -- changing its client mode, or lifts an ordinary tile in place.
+        local game,editor,desk=ordinary("steam_app_1808500"),ordinary("editor"),ordinary("Chatgpt")
+        game.fullscreen_client=0;game.size={x=1810,y=1010};game.active=true
+        desk.floating=true;desk.fullscreen_client=0
+        windows={game,desk};current=game
+        events["window.active"](game,1);assert(game.fullscreen==0)
+        events["window.active"](game,16);assert(game.fullscreen==1 and game.fullscreen_client==0 and not game.floating)
+        game.fullscreen=0;game.fullscreen_client=2;events["window.fullscreen"](game)
+        assert(timers[1].enabled);timers[1].callback()
+        assert(game.fullscreen==2 and game.fullscreen_client==2)
+        game.active=false;game.fullscreen=0;desk.active=true;current=desk
+        for _,action in ipairs({"manual","moved","delayed"}) do
+            game.fullscreen_client=2;desk.fullscreen=1;desk.fullscreen_client=1
+            events["window.fullscreen"](desk)
+            if action~="manual" then game.fullscreen_client=0 end
+            if action=="moved" then game.workspace.id=9 end
+            desk.fullscreen=0;desk.fullscreen_client=0;events["window.fullscreen"](desk)
+            if action=="delayed" then
+                assert(timers[1].enabled);timers[1].callback()
+                assert(desk.fullscreen==1 and desk.fullscreen_client==1 and not timers[1].enabled)
+            else assert(not timers[1].enabled and desk.fullscreen==0) end
+            game.workspace.id=5
+        end
+        -- Real Alt+Tab trace: the background game emits 2->0->2->0.
+        -- The foreground owner must recover on every edge, but the
+        -- next manual restore with an unchanged client must win.
+        for _,client in ipairs({2,0}) do
+            game.fullscreen_client=client
+            desk.fullscreen=0;desk.fullscreen_client=0
+            events["window.fullscreen"](desk)
+            assert(timers[1].enabled);timers[1].callback()
+            assert(desk.fullscreen==1 and desk.fullscreen_client==1)
+        end
+        desk.fullscreen=0;desk.fullscreen_client=0
+        events["window.fullscreen"](desk)
+        assert(not timers[1].enabled and desk.fullscreen==0)
+        for _,scenario in ipairs({"moved","reused","changedFocus","coalesced"}) do
+            game.fullscreen_client=2;desk.fullscreen=1;desk.fullscreen_client=1
+            events["window.fullscreen"](desk)
+            game.fullscreen_client=0;desk.fullscreen=0;desk.fullscreen_client=0
+            events["window.fullscreen"](desk)
+            if scenario=="moved" then game.workspace.id=9
+            elseif scenario=="reused" then game.pid=923
+            elseif scenario=="changedFocus" then current=game
+            else game.fullscreen_client=2 end
+            assert(timers[1].enabled);timers[1].callback()
+            assert(desk.fullscreen==(scenario=="coalesced" and 1 or 0) and not timers[1].enabled)
+            current=desk;game.pid=567;game.workspace.id=5
+        end
+        local notice=ordinary("steam")
+        notice.floating=true;notice.active=true;notice.allowed_over_fullscreen=true
+        desk.active=false;windows={desk,notice};current=notice
+        events["window.open"](notice);timers[65].callback()
+        assert(desk.fullscreen==1 and notice.active and notice.floating)
+        desk.fullscreen=0;desk.fullscreen_client=0;desk.visible=true;desk.accepts_input=true;windows={editor,desk};current=editor;editor.active=true
+        events["window.active"](editor,1);assert(not editor.floating)
+        events["window.active"](editor,48);assert(editor.floating and raised==editor)
+        for _,w in ipairs({game,editor,desk,notice})do events["window.close"](w)end
+    end
+    for _,launch in ipairs({true,false}) do
+        local arc,desk=ordinary("steam_app_1808500"),ordinary("editor")
+        arc.fullscreen_client=0;arc.size={x=1810,y=1010}
+        desk.restoreBox={-30,104,998,707}
+        desk.at={x=61,y=11};desk.size={x=1810,y=1010}
+        desk.floating=true;desk.active=true;desk.fullscreen=1;desk.fullscreen_client=1
+        windows={arc,desk};current=desk
+        for turn=1,3 do
+            if turn==1 and launch then
+                events["window.open_early"](arc)
+                desk.fullscreen=0;desk.fullscreen_client=0
+                desk.at={x=-30,y=104};desk.size={x=998,y=707}
+                hl.dsp.focus({window=arc});events["window.open"](arc)
+            else assert(aetheris_front(arc.address,arc.pid)) end
+            assert(arc.active and arc.fullscreen==1 and arc.fullscreen_client==0 and not arc.floating)
+            assert(desk.fullscreen==0 and desk.size.x==1810 and desk.size.y==1010 and desk.at.x==61 and desk.at.y==11)
+            if turn<3 then reloadRules(preset) end
+            assert(aetheris_front(desk.address,desk.pid) and desk.fullscreen==1 and desk.fullscreen_client==1)
+            assert(desk.size.x==1810 and desk.size.y==1010 and desk.at.x==61 and desk.at.y==11)
+            if turn==2 or launch then reloadRules(preset) end
+        end
+        desk.fullscreen=0;desk.fullscreen_client=0;events["window.fullscreen"](desk)
+        assert(desk.at.x==-30 and desk.at.y==104 and desk.size.x==998 and desk.size.y==707)
+        events["window.close"](arc);events["window.close"](desk)
+    end
+    for _,scenario in ipairs({"launch","reload","normal","other","reused","move","client","passive","tiled"}) do
+        local arc,desk=ordinary("steam_app_1808500"),ordinary("Chatgpt")
+        arc.fullscreen_client=0
+        desk.floating=true;desk.active=true;desk.fullscreen=scenario=="normal" and 0 or 1
+        desk.fullscreen_client=desk.fullscreen
+        windows={arc,desk};current=desk
+        if scenario=="tiled" then arc.class="browser" end
+        events["window.open_early"](arc)
+        desk.fullscreen=0;desk.fullscreen_client=scenario=="client" and 1 or 0
+        if scenario=="other" then arc.monitor.name="second" end
+        if scenario=="reused" then desk.pid=123 end
+        hl.dsp.focus({window=arc})
+        events["window.open"](arc)
+        assert(current==arc and desk.fullscreen==0 and arc.fullscreen==0 and arc.fullscreen_client==0)
+        if scenario=="reload" then reloadRules(preset) end
+        if scenario=="move" then desk.workspace.id=9 end
+        if scenario=="passive" then hl.dsp.focus({window=desk})
+        else assert(aetheris_front(desk.address,desk.pid)) end
+        local wanted=({normal=0,other=0,reused=0,move=0})[scenario] or 1
+        assert(desk.fullscreen==wanted and desk.fullscreen_client==wanted,scenario)
+        events["window.close"](arc);events["window.close"](desk)
+    end
+    do
+        local arc,desk=ordinary("steam_app_1808500"),ordinary("Chatgpt")
+        arc.fullscreen_client=0;arc.size={x=1810,y=1010};arc.visible=false;arc.accepts_input=false
+        desk.floating=true;desk.active=true;desk.fullscreen=1;desk.fullscreen_client=1
+        desk.tags={"personal"}
+        windows={arc,desk};current=desk
+        for turn=1,3 do
+            assert(aetheris_front(arc.address,567) and current==arc and not desk.visible)
+            assert(arc.fullscreen==1 and arc.fullscreen_client==0 and not arc.floating)
+            if turn==2 then
+                reloadRules(preset); reloadRules(preset)
+                assert(desk.tags[1]=="personal" and #desk.tags==1)
+            end
+            assert(aetheris_front(desk.address,567) and current==desk and desk.fullscreen==1)
+            assert(arc.fullscreen==0 and arc.fullscreen_client==0)
+        end
+        events["window.close"](arc)
+        events["window.close"](desk)
+    end
+    local game,covered=ordinary("steam_app_1808500"),ordinary("editor")
+    game.fullscreen=2;game.fullscreen_client=2;game.active=true;covered.accepts_input=false;covered.visible=false;covered.floating=true
+    windows={game,covered}
+    current=game
+    local old=warps
+    p.x=1520;p.y=750
+    assert(aetheris_front(covered.address,567) and current==covered and game.fullscreen==0 and game.fullscreen_client==2)
+    assert(warps==old+1 and p.x==165 and p.y==110)
+    assert(aetheris_front(covered.address,567) and warps==old+1)
+    -- Native maximize while outside the game, followed by two complete returns.
+    covered.fullscreen=1;covered.fullscreen_client=1
+    for i=1,2 do
+        if i==2 then reloadRules(preset) end
+        assert(aetheris_front(game.address,567) and game.fullscreen==2 and covered.fullscreen==0)
+        if i==2 then reloadRules(preset) end
+        assert(aetheris_front(covered.address,567) and covered.fullscreen==1 and game.fullscreen==0)
+        assert(covered.fullscreen_client==1 and game.fullscreen_client==2)
+    end
+    covered.fullscreen=0;covered.fullscreen_client=0;game.visible=true;game.accepts_input=true
+    covered.visible=true;covered.accepts_input=true;covered.allowed_over_fullscreen=true
+    assert(aetheris_front(game.address,567) and current==game and not covered.visible and game.fullscreen==2)
+    covered.floating=false
+    assert(aetheris_front(covered.address,567) and current==covered and game.fullscreen==0 and game.fullscreen_client==2)
+    assert(aetheris_front(game.address,567) and game.fullscreen==2)
+    -- Returning by closing/minimizing the other application restores
+    -- the game even without a second keyboard selection.
+    assert(aetheris_front(covered.address,567) and game.fullscreen==0)
+    local beforePassive=warps
+    hl.dsp.focus({window=game})
+    assert(game.fullscreen==2 and warps==beforePassive)
+    blocked=true
+    assert(not aetheris_front(covered.address,567) and game.fullscreen==2)
+    blocked=false
+    covered.workspace.id=2; assert(not aetheris_front(covered.address,567))
+    covered.workspace.id=5;covered.monitor.name="second";assert(not aetheris_front(covered.address,567))
+    covered.monitor.name="asus";covered.hidden=true;assert(not aetheris_front(covered.address,567))
+    covered.hidden=false;game.fullscreen=0;assert(not aetheris_front(covered.address,567))
+    covered.at.x=-2010;covered.monitor.x=-1920;covered.monitor.y=0
+    covered.visible=true;covered.accepts_input=true
+    assert(aetheris_front(covered.address,567) and p.x==-1815 and p.y==110)
+    events["window.close"](covered)
+    for i=1,3 do
+        local parent,child=ordinary("Steam"),ordinary("steam")
+        parent.floating=true
+        child.active=true
+        windows={parent,child}
+        raised=nil;events["window.open"](child)
+        assert(timers[65].enabled);timers[65].callback()
+        assert(child.floating and raised==child and not timers[65].enabled)
+        assert(not aetheris_front(parent.address,999))
+        assert(aetheris_front(parent.address,567) and current==parent and raised==parent)
+        child.floating=false
+        assert(aetheris_front(child.address,567) and child.floating and current==child and raised==child)
+        child.floating=false;parent.workspace.id=9
+        assert(aetheris_front(child.address,567) and not child.floating)
+        parent.workspace.id=5;child.class="steam_app_22"
+        assert(aetheris_front(child.address,567) and not child.floating)
+    end
+    for _,change in ipairs({
+        function(w) w.pid=570 end, function(w) w.stable_id="new" end,
+        function(w) w.address="new" end, function(w) w.workspace.id=6 end,
+        function(w) w.monitor.name="second" end, function(w) w.fullscreen_client=0 end
+    })do
+        local arc,desk=ordinary("steam_app_1808500"),ordinary("editor")
+        arc.fullscreen_client=0;arc.size={x=1810,y=1010};arc.visible=false;arc.accepts_input=false
+        desk.floating=true;desk.active=true;desk.fullscreen=1;desk.fullscreen_client=1
+        windows={arc,desk};current=desk
+        assert(aetheris_front(arc.address,arc.pid) and desk.fullscreen==0)
+        reloadRules(preset,function()change(desk)end)
+        arc.fullscreen=0;desk.visible=true;desk.accepts_input=true
+        assert(aetheris_front(desk.address,desk.pid) and desk.fullscreen==0)
+        events["window.close"](arc);events["window.close"](desk)
+    end
+end
+print("Apertura repetida, recarga y Alt+Tab en Original, Windows y Combinado correctos.")
+"""
+        if shutil.which("lua"):
+            sp.run(["lua", "-",src/'ventanas.lua'],env=env,input=fixture,text=True,check=True)
+            print("Arrastre libre, liberación, mosaico, superposición y exclusión de juegos correctos.")

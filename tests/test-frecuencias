@@ -1,0 +1,102 @@
+#!/usr/bin/python -I
+"""Usa un compositor simulado para probar el ciclo real de procesos de Pantalla."""
+from pathlib import Path
+import tempfile, runpy, os, shutil, json, sys, subprocess as sp
+os.chdir(Path(__file__).resolve().parents[1])
+source=Path('stage/share/aetheris/shell')
+plugins=Path('stage/lib/qt6/qml').resolve()
+probe=runpy.run_path('tests/test-ui')['probe']
+g=probe.__globals__
+with tempfile.TemporaryDirectory(prefix="display-check-") as name:
+    td=Path(name)
+    conf=td/'probe'
+    shutil.copytree(source,conf)
+    f=conf/'modules/nexus/DisplayState.qml'
+    helper=td/'display.py'
+    old=f.read_text()
+    new=old.replace('!!Quickshell.env("HYPRLAND_INSTANCE_SIGNATURE")','true').replace('@AETHERIS@/lib/mantenimiento/display.py',str(helper))
+    assert str(helper) in new and '@AETHERIS@' not in new
+    f.write_text(new)
+    data={'monitors':[dict(name="HDMI-A-1",desc="ASUS",mode="2560x1440@239.97",modes=["2560x1440@59.95","2560x1440@239.97","1920x1080@144.06"],scale=1,rotation=0,pos="0x0",vrr=0,cap=True,mirror="none")],"primary":"","left":0,"testing":""}
+    if '--actual' in sys.argv:
+        data=json.loads(sp.check_output(['/usr/bin/python','-I','mantenimiento/display.py','status']))
+        assert not data['left']
+    (td/'data').write_text(json.dumps(data))
+    helper.write_text('''from pathlib import Path
+import sys,json,time
+p=Path(__file__).parent
+d=json.loads((p/'data').read_text())
+m=d['monitors'][0]
+state=p/'preview'
+saved=p/'applied'
+cmd=sys.argv[1]
+with (p/'calls').open('a') as log:print(cmd,file=log)
+if cmd=='status':
+    time.sleep(.06)
+    if saved.exists():m['mode']=saved.read_text()
+    if state.exists():
+        m['mode']=state.read_text()
+        d.update(left=19,testing=m['name'])
+elif cmd=='test':
+    state.write_text(sys.argv[3])
+    d={'left':19}
+elif cmd=='save':
+    state.rename(saved)
+    d={'message':'Cambios guardados'}
+elif cmd=='undo':
+    state.unlink()
+    d={'message':'Restaurado'}
+else: raise RuntimeError(cmd)
+print(json.dumps(d))
+''')
+    g['PROBE']=g['PROBE'].replace('ShellRoot {','''import qs.modules.nexus.pages
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 4; screen: Quickshell.screens[0]}
+    property Component component: Component { DisplayPage { nState: harness.state; width:850; height:720 } }
+    property Item container: Item {width:850;height:720}
+    property var page
+    property string original
+    property string wanted
+    property int step: 0
+    property int timeout: 0
+    Component.onCompleted: DisplayState.refresh()
+''').replace('interval: 200; running: true','interval: 30; repeat:true; running:true').replace('            const result = {','''
+            if (++harness.timeout>180) {console.error("ERROR timeout",harness.step);Qt.quit();return;}
+            if (!DisplayState.snapshot || DisplayState.reading || DisplayState.running) return;
+            if (harness.step===0) {
+                harness.page=harness.component.createObject(harness.container);
+                const d=harness.page;
+                if (!d.rates.length || !d.screenInfo.name) console.error("ERROR primer render");
+                harness.original=d.mode;
+                harness.wanted=d.rates.find(rate=>rate!==d.mode);
+                if (!harness.wanted) console.error("ERROR sin alternativa");
+                d.mode=harness.wanted;
+                DisplayState.refresh(true);
+            } else if (harness.step===1) {
+                if (!harness.page.dirty || harness.page.mode!==harness.wanted) console.error("ERROR edición perdida");
+                harness.page.previewMode();
+                harness.page.destroy();harness.page=null;
+            } else if (harness.step===2) {
+                harness.page=harness.component.createObject(harness.container);
+                if (!harness.page.secondsLeft || harness.page.mode!==harness.wanted) console.error("ERROR al reabrir");
+                harness.page.send(["undo"]);
+            } else if (harness.step===3) {
+                if (harness.page.secondsLeft || harness.page.mode!==harness.original) console.error("ERROR deshacer");
+                harness.page.mode=harness.wanted;
+                harness.page.previewMode();
+            } else if (harness.step===4) {
+                if (!harness.page.secondsLeft || harness.page.mode!==harness.wanted) console.error("ERROR prueba");
+                harness.page.send(["save"]);
+            } else {
+                if (harness.page.secondsLeft || harness.page.mode!==harness.wanted || harness.page.dirty) console.error("ERROR guardar");
+                const result = {''').replace('''            Qt.quit()
+        }''','''                Qt.quit()
+            }
+            harness.step++;
+        }''')
+    probe(conf,[plugins],'1.0.0')
+    calls=(td/'calls').read_text().splitlines()
+    assert [cmd for cmd in calls if cmd!='status']==['test','undo','test','save'],calls
+    assert calls.count('status')<=7,calls
+    print('OK · lectura inicial, datos al crear la página, cierre y reapertura durante la prueba, deshacer y guardar simulados.',len(data['monitors']),'pantallas.')

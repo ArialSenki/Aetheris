@@ -1,0 +1,171 @@
+#!/usr/bin/python -I
+"""Comprueba los perfiles y la navegación en un proceso aislado, sin sesión ni PAM."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name('test-personalizacion-extra')))
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import Caelestia.Config
+import Caelestia.Services
+import Caelestia.State
+import qs.services
+import qs.utils
+import qs.components
+import qs.modules.nexus
+import qs.modules.nexus.common
+
+ShellRoot {
+    id: harness
+    property NexusState state: NexusState {currentPageIdx: 0; screen: Quickshell.screens[0]}
+    Window {
+        visible: true
+        width: 900; height: 980
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Pages { id: pages; anchors.fill:parent; anchors.margins:16; nState:harness.state }
+        }
+        AnimatedLogo { id: logo; visible: false }
+        Anim { id: number }
+        AnchorAnim { id: anchor }
+        CAnim { id: colorAnim }
+        FileView { id: persisted; path: Paths.config + "/motion.json"; printErrors: false }
+        Timer {
+            property int step: 0
+            property int initialLoad
+            property int retries: 0
+            interval: 150; running: true; repeat: true
+            function check(pass, message) {
+                if (!pass) {
+                    console.error("ERROR", step, message, Motion.profile, Motion.scale, Motion.customScale, number.duration, Motion.error);
+                    Qt.quit();
+                }
+            }
+            onTriggered: {
+                const state = harness.state;
+                const stack = pages.currentItem;
+                const page = stack?.currentItem;
+                if (!Motion.ready || !page || pages.leaving || stack.busy || page.sectionIndex !== state.currentPageIdx) {
+                    check(++retries < 20, "tiempo de carga");
+                    return;
+                }
+                retries = 0;
+                check(page.visible && page.opacity === 1 && page.x === 0, "visibilidad al volver");
+                switch (++step) {
+                case 1:
+                    check(Motion.profile === "custom" && Motion.scale === 1.2 && Motion.ms(100) === 120, "valor previo");
+                    check(number.duration === 600 && anchor.duration === 600, "escala única");
+                    Motion.setScale(1);
+                    check(Motion.profile === "custom", "escala personalizada heredada al 100 %");
+                    Motion.setScale(1.2);
+                    state.openSubPage(4);
+                    break;
+                case 2:
+                    check(page.title === "Animaciones" && stack.depth === 2, "página de animaciones");
+                    Motion.select("fluid");
+                    check(Motion.scale === 0.7 && Motion.smooth && Motion.distance(-100) === -65, "perfil fluido");
+                    check(number.duration === 350 && anchor.duration === 350 && Motion.ms(100) === 70, "tiempos fluidos");
+                    page.preview();
+                    break;
+                case 3:
+                    Motion.select("instant");
+                    check(logo.reveal === 1 && logo.starProgress === 1, "final de la animación del logotipo");
+                    check(Motion.transition === "none" && Motion.distance(1) === 0 && Motion.ms(100) === 1, "instantáneo");
+                    check(number.duration === 1 && anchor.duration === 1 && colorAnim.duration === 1, "duración instantánea");
+                    // Local a esta instancia QML de prueba. No se crea ninguna pantalla de bloqueo.
+                    SessionManager.locked = true;
+                    check(!Motion.instant && !Motion.reduced && number.duration === 500, "animación de bloqueo");
+                    SessionManager.locked = false;
+                    state.back();
+                    check(stack.depth === 1 && !stack.busy && stack.currentItem.opacity === 1, "volver sin transición");
+                    break;
+                case 4:
+                    state.openSubPage(4);
+                    check(!stack.busy && stack.depth === 2, "abrir sin transición");
+                    Motion.select("custom");
+                    check(Motion.scale === 1.2 && number.duration === 600, "recuperar la duración anterior");
+                    Motion.setScale(1);
+                    check(Motion.profile === "custom", "escala unitaria personalizada");
+                    Motion.setScale(1.15);
+                    Motion.customTransition = "fade";
+                    check(Motion.distance(5) === 0 && !Motion.instant, "fundido");
+                    state.back();
+                    break;
+                case 5:
+                    Motion.customTransition = "slide";
+                    Motion.customTravel = 0.5;
+                    Motion.customSpring = false;
+                    check(Motion.smooth && Motion.distance(-30) === -15, "movimiento personalizado");
+                    RuntimeState.gameMode = true;
+                    check(Motion.gameReduced && Motion.transition === "fade" && number.duration === 90, "modo juego");
+                    Motion.customTransition = "none";
+                    check(Motion.transition === "none", "juegos sin reactivar transiciones");
+                    Motion.customTransition = "slide";
+                    Motion.reduceInGames = false;
+                    check(!Motion.gameReduced && Motion.transition === "slide", "excepción en juegos");
+                    RuntimeState.gameMode = false;
+                    Motion.customTransition = "none";
+                    Motion.save();
+                    initialLoad = pages.loadId;
+                    for (let i=0; i<80; ++i) state.currentPageIdx = 6 + i % 2;
+                    break;
+                case 6:
+                    check(state.currentPageIdx === 7 && pages.loadId === initialLoad + 1, "80 cambios, una carga");
+                    persisted.reload();
+                    state.currentPageIdx = 0;
+                    break;
+                case 7:
+                    check(persisted.loaded, "preferencias guardadas");
+                    const data = JSON.parse(persisted.text());
+                    check(data.customTravel === .5 && !data.customSpring && !data.reduceInGames
+                        && data.customTransition === "none" && data.customScale === 1.15 && data.profile === "custom", "persistencia");
+                    Motion.load("{}");
+                    check(Motion.error.length && Motion.customTravel === .5, "archivo incompleto");
+                    Motion.customTravel = 1;
+                    Motion.load(persisted.text());
+                    check(Motion.customTravel === .5 && Motion.profile === "custom" && !Motion.error, "recuperar preferencias");
+                    Motion.reset();
+                    check(Motion.profile === "natural" && Motion.scale === 1 && !Motion.reduced && Motion.reduceInGames, "restablecer");
+                    Motion.select("custom");
+                    Motion.setScale(1.15);
+                    Motion.customTravel = 0.5;
+                    Motion.save();
+                    state.openSubPage(4);
+                    break;
+                case 8:
+                    check(page.title === "Animaciones" && !Motion.error, "recuperación");
+                    Motion.select("instant");
+                    state.subPageIdxStack.length = 0;
+                    state.sectionReselected();
+                    check(stack.depth === 1 && stack.currentItem.opacity === 1, "volver al inicio de la sección");
+                    Motion.select("natural");
+                    state.openSubPage(4);
+                    Motion.select("instant");
+                    state.back();
+                    break;
+                case 9:
+                    check(stack.depth === 1 && page.opacity === 1, "interrumpir una transición");
+                    Motion.select("custom");
+                    state.openSubPage(4);
+                    break;
+                case 10:
+                    check(stack.depth === 2 && page.title === "Animaciones" && Motion.scale === 1.15, "conservar el perfil");
+                    running = false;
+                    console.info("PERSONALIZACION_OK");
+                    QUIT_ACTION
+                }
+            }
+        }
+    }
+}'''
+
+def fixture(conf, td, replace):
+    test['settings_fixture'](conf, td, replace)
+    config = td/'config/aetheris'
+    config.mkdir(parents=True)
+    (config/'shell.json').write_text('{"appearance":{"anim":{"durations":{"scale":1.2}}}}')
+
+test['probe'](qml, fixture, 'extra-personalizacion-movimiento.png',
+              'OK · Perfiles, duración anterior, preferencias, modo juego, bloqueo simulado y 80 cambios inmediatos con una carga.')

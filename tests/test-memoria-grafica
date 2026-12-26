@@ -1,0 +1,58 @@
+#!/usr/bin/python -I
+"""Clasificación de ventanas y liberación de texturas sin sesión, PAM ni juego."""
+import os,runpy
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parents[1])
+probe=runpy.run_path("tests/test-personalizacion-extra")["probe"]
+def fixture(conf,td,replace):
+    (td/'config/aetheris').mkdir(parents=True)
+    (td/'state/aetheris').mkdir(parents=True)
+    replace('services/GameLoad.qml','Hypr.toplevels.values.some(t => game(t?.lastIpcObject))','simulated\n    property bool simulated: false')
+    replace('services/GameLoad.qml','interval: 4000','interval: 160')
+qml='''import Castellano 1.0
+import QtQuick
+import Quickshell
+import qs.components.widgets
+import qs.services
+ShellRoot {
+    Window {
+        visible:true
+        width:900;height:530
+        WallpaperImpl {
+            id: wall; anchors.fill: parent
+            source: Quickshell.shellPath("assets/wallpaper.webp")
+        }
+        Timer {
+            property int step: 0
+            interval: 380; repeat:true;running:true
+            onTriggered: {
+                if(step===0) {
+                    if (!wall.initialized || wall.switching || GameLoad.conserve) console.error("ERROR inicio")
+                    const steam={class:"steam_app_1808500",size:[2448,1378],fullscreen:0,tags:["game*"]}
+                    if (!GameLoad.game(steam) || !GameLoad.game({contentType:"game"}) ||
+                        !GameLoad.game({class:"gamescope"}) || GameLoad.game(null) ||
+                        GameLoad.game({class:"Chatgpt",size:[2448,1378]}) ||
+                        GameLoad.game(Object.assign({},steam,{tags:["aetheris-mo2","game*"]})) ||
+                        GameLoad.game(Object.assign({},steam,{tags:["aetheris-dialog"]})) ||
+                        GameLoad.game(Object.assign({},steam,{size:[280,100]})) || GameLoad.game(Object.assign({},steam,{mapped:false})))
+                        console.error("ERROR detección")
+                    GameLoad.simulated=true
+                    wall.source=Quickshell.shellPath("assets/eter.svg")
+                    if (!GameLoad.conserve || wall.switching) console.error("ERROR ahorro")
+                } else if (step===1) {
+                    GameLoad.simulated=false
+                    if (!GameLoad.conserve) console.error("ERROR sin espera")
+                } else if (step===2) {
+                    if (GameLoad.conserve || wall.switching) console.error("ERROR salida")
+                    wall.source=Quickshell.shellPath("assets/wallpaper.webp")
+                    GameLoad.simulated=true
+                    if (wall.switching) console.error("ERROR transición")
+                    console.info("PERSONALIZACION_OK")
+                    Qt.quit()
+                }
+                step++
+            }
+        }
+    }
+}'''
+probe(qml, fixture, 'memoria-prueba.png', 'Ahorro gráfico · juegos, diálogos, MO2, retorno y fondos verificados.')

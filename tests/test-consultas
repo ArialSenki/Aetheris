@@ -1,0 +1,17 @@
+#!/usr/bin/python -I
+"""Datos ficticios para comprobar consultas sin red ni credenciales."""
+from pathlib import Path
+from unittest.mock import patch, Mock
+import os,runpy,subprocess
+os.chdir(Path(__file__).resolve().parents[1])
+aur=runpy.run_path('mantenimiento/aur.py')
+with patch.object(subprocess,'run',return_value=Mock(returncode=0,stdout='caelestia-shell 1\naetheris 1\nfoo 1:1.2-1\nbar 2\nbaz-git 1\n@otro 1\n./incorrecto 0\n')):
+    packages=aur['candidates']()
+assert set(packages)=={'foo','bar','baz-git','@otro'}
+def fetch(names):
+    assert set(names)==set(packages)
+    return [dict(Name='foo',Version='1:1.2-2'),dict(Name='bar',Version='1'),dict(Name='baz-git',Version='2;bad'),dict(Name='otro',Version='9')]
+result=aur['query'](packages,fetch)
+assert result==dict(total=4,missing=2,packages=[dict(name='foo',base='foo',version='1:1.2-2',change='1:1.2-1 → 1:1.2-2')])
+assert aur['query']({},fetch)==dict(total=0,missing=0,packages=[])
+print('Consulta AUR simulada, exclusiones y orden de versiones correctos.')

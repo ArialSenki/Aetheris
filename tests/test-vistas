@@ -1,0 +1,123 @@
+#!/usr/bin/python -I
+"""Ensaya vistas en Qt offscreen sin iniciar bloqueo, autenticación ni capturas reales."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name("test-personalizacion-extra")))
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.utils
+import qs.modules.dashboard as Dash
+import qs.modules.osd as Osd
+import qs.modules.session as Session
+import qs.modules.utilities.cards as Cards
+import qs.modules.background as Desk
+import qs.modules.areapicker as Area
+import qs.modules.lock as LockViews
+import qs.modules.lock.weather as Forecast
+import qs.modules.lock.center as Visuals
+
+ShellRoot {
+    id: root
+    // Compile the presentation components only. Never create a lock surface.
+    property Component inactiveDock: Component { LockViews.NotifDock { lock: null } }
+    property Component inactiveWeather: Component { LockViews.WeatherInfo { rootHeight: 1080 } }
+    ScreenState { id: state; modelData: Quickshell.screens[0]; dashboard: true; session: true }
+    LazyLoader {
+        id: dummy
+        property bool freeze: false
+        property bool closing: false
+        property bool clipboardOnly: true
+        property bool capturing: false
+        Item {}
+    }
+    function check(ok, label) { if (!ok) console.error("ERROR", label) }
+    Window {
+        visible: true
+        width: 1450; height: 980
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Dash.Content { id: main; x:12; y:12; screenState: state; facePicker: null }
+            Session.Content { id: actions; x:900; y:20; screenState: state }
+            Osd.Content { id: sliders; x:870; y:540; screenState: null; monitor:null; volume:0.65; muted:false; sourceVolume:0.72; sourceMuted:true; brightness:0.8 }
+            Cards.Toggles { id: controls; x:32; y:580; width:408; screenState: state; popouts: null }
+            Cards.IdleInhibit { x:32; y:850; width:408 }
+            Visuals.ProfilePic { id: profile; x:1200; y:30; centerWidth:250 }
+            ProfilePortrait { id: initials; width:80; height:80; visible: false; source: Paths.home + "/.face"; account: "AliciaSoto" }
+            Forecast.BriefInfo { id: weather; x:1170; y:270; width:250; rootHeight:1440 }
+            Desk.DesktopClock { id: time; x:485; y:650; wallpaper: null; absX:0; absY:0; clockScale:0.65 }
+            Area.Picker { id: picker; visible: false; loader: dummy; screen: state.modelData }
+        }
+        Timer {
+            interval: 380; repeat: true; running: true
+            property int step
+            onTriggered: {
+                if (step === 0) {
+                    root.check(root.inactiveDock.status === Component.Ready && root.inactiveWeather.status === Component.Ready, "componentes visuales")
+                    GlobalConfig.background.desktopClock.shadow.enabled = false
+                    root.check(initials.initials === "AS" && !initials.ready && !initials.available, "iniciales sin foto")
+                    root.check(profile.width > 0 && profile.height > 0, "geometría de la foto")
+                    root.check(actions.width >= actions.rowWidth && actions.height < 670 && !actions.pending, "sesión")
+                    root.check(controls.quickToggles.length && controls.height > 0 && sliders.width > 0, "controles")
+                    root.check(time.implicitWidth > 0 && time.implicitHeight > 0, "reloj")
+                    const size = picker.scaledSize(Qt.rect(1,2,40,20),1.25)
+                    root.check(size.width === 50 && size.height === 25, "escala de captura")
+                    initials.account = "ana-del_mar"
+                    root.check(root.inactiveDock.status === Component.Ready && root.inactiveWeather.status === Component.Ready, "componentes visuales")
+                    GlobalConfig.background.desktopClock.shadow.enabled = false
+                    root.check(initials.initials === "AM", "nombre compuesto")
+                    initials.source = ""
+                    root.check(CUtils.copyFile(Qt.resolvedUrl("assets/dino.png"), Qt.resolvedUrl(Paths.home + "/.face"), false), "foto de prueba")
+                    initials.source = Paths.home + "/.face"
+                    Weather.cc = {tempC:19,feelsLikeC:16,weatherCode:0}
+                    Weather.forecast = [{maxTempC:23,minTempC:11,date:"2026/12/26",icon:"sunny"}]
+                    Motion.savedProfile = "custom"
+                    Motion.customTransition = "fade"
+                    state.dashboardTab = 2
+                } else if (step === 1) {
+                    root.check(main.currentPanel === "speed", "fundido")
+                    Motion.savedProfile = "instant"
+                    state.dashboardTab = 3
+                } else if (step === 2) {
+                    root.check(main.currentPanel === "cloud", "instantánea")
+                    root.check(initials.available && initials.ready, "foto detectada")
+                    Motion.savedProfile = "natural"
+                    state.dashboardTab = 0
+                    state.dashboardDate = new Date(2027, 0, 1)
+                } else if (step === 3) {
+                    state.dashboardDate = new Date(2026, 11, 1)
+                } else if (step > 5) {
+                    root.check(main.currentPanel === "dashboard" && main.aligned, "volver al panel")
+                    root.check(weather.children.some(i => i.text?.includes(Weather.feelsLike)), "sensación térmica")
+                    stop()
+                    console.info("PERSONALIZACION_OK")
+                    QUIT_ACTION
+                }
+                step++
+            }
+        }
+    }
+}
+'''
+def fixture(conf, td, replace):
+    test['settings_fixture'](conf,td,replace)
+    replace('components/ProfilePortrait.qml', 'Quickshell.env("USER")', '"AliciaSoto"')
+    replace('modules/dashboard/dash/User.qml', '`${Paths.home}/.face`', '""')
+    replace('components/ClipRect.qml', 'hideSource: true','hideSource: false')
+    replace('components/ClipRect.qml', 'id: contentItem', 'id: contentItem; clip: true')
+    replace('modules/dashboard/Content.qml', '    id: root', '''    id: root
+    readonly property bool aligned: !!view.currentItem && Math.abs(view.contentX - view.currentItem.x) < 1''')
+    replace('services/Weather.qml','    function reload(): void {','    function reload(): void { return;')
+    replace('services/Weather.qml','    function fetchWeatherData(): void {','    function fetchWeatherData(): void { return;')
+    replace('modules/osd/Content.qml', '!!Audio.source?.audio', 'true')
+    replace('modules/osd/Content.qml', '!!Audio.sink?.audio', 'true')
+    replace('modules/osd/Content.qml', '!!root.monitor', 'true')
+    replace('modules/osd/Content.qml', 'Config.osd.enableMicrophone &&', 'true &&')
+
+if __name__ == '__main__':
+    test['probe'](qml, fixture, 'extra-barra-vistas.png', 'Vistas verificadas en Qt aislado. Sin bloqueo ni capturas reales.')

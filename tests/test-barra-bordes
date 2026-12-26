@@ -1,0 +1,111 @@
+#!/usr/bin/python -I
+"""Simula recorridos por el borde de la barra y el paso a los menús, sin sesión."""
+from pathlib import Path
+import runpy
+
+bench = runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))
+source = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.services
+import qs.components
+import qs.modules.bar
+import qs.modules.bar.popouts as P
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0] }
+    P.Wrapper { id: pop; screen: state.modelData; offsetScale: 1 }
+    Window {
+        visible: true; width: 180; height: 900
+        Bar {
+            id: bar
+            width: 60; height: 900; x:40
+            screen: state.modelData; fullscreen: false; screenState: state; popouts: pop
+        }
+        TestCase { id: test; name:"Barra"; when:windowShown; function test_scene() {} }
+        Timer {
+            property int step: 0
+            property var status
+            property var tray
+            property var first
+            property var second
+            property var marker
+            property var trayMarker
+            function require(ok,label) {
+                if (!ok) { console.error("FALLO",step,label); stop(); Qt.quit(); }
+            }
+            function entry(id) { return bar.children.find(c => c.entryId===id); }
+            function center(item) { return item.mapToItem(bar,0,item.height/2).y; }
+            function point(y) { test.mouseMove(bar,bar.width/2,y); bar.checkPopout(y); }
+            function centered(rect,item) { return Math.abs(center(rect)-center(item))<1; }
+            interval: 270; repeat:true; running:true
+            onTriggered: {
+                if (!Motion.ready) return;
+                switch(step) {
+                case 0:
+                    GlobalConfig.bar.tray.compact=false;
+                    GlobalConfig.bar.popouts.statusIcons=true;
+                    GlobalConfig.bar.popouts.tray=true;
+                    status=entry("statusIcons").item;
+                    tray=entry("tray").item;
+                    const icons=Array.from(status.items.children).filter(i => i.name && i.height>0 && i.present);
+                    require(icons.length>=2,"indicadores");
+                    first=icons[0]; second=icons[1];
+                    marker=test.findChild(status,"barHighlight");
+                    trayMarker=test.findChild(tray,"barHighlight");
+                    point(center(first));
+                    break;
+                case 1:
+                    require(marker.selected && marker.opacity===1 && centered(marker,first),"indicador activo");
+                    const midpoint=(center(first)+center(second))/2;
+                    for(let n=0;n<30;++n) bar.checkPopout(midpoint+(n%2 ? 1:-1));
+                    require(pop.anchorItem===first && pop.hasCurrent,"estabilidad en el límite");
+                    point(center(second));
+                    require(pop.anchorItem===second && !trayMarker.selected,"paso al siguiente icono");
+                    break;
+                case 2:
+                    require(centered(marker,second),"seguimiento del menú");
+                    point(center(tray.items.itemAt(0)));
+                    require(!marker.selected && trayMarker.selected && pop.currentName==="traymenu","cambio de grupo");
+                    break;
+                case 3:
+                    const child=tray.items.itemAt(0);
+                    require(centered(trayMarker,child) && child.width===tray.width,"bandeja a todo el ancho");
+                    bar.checkPopout(entry("tray").y-1);
+                    require(pop.hasCurrent && pop.anchorItem===child,"cruce por el margen exterior");
+                    Motion.savedProfile="instant";
+                    point(center(tray.items.itemAt(1)));
+                    require(centered(trayMarker,tray.items.itemAt(1)),"cambio instantáneo");
+                    point(center(entry("clock")));
+                    require(!pop.hasCurrent && !marker.selected && !trayMarker.selected,"salir de la bandeja");
+                    entry("clock").item.toggleDashboard();
+                    require(entry("clock").item.selected,"reloj seleccionado");
+                    entry("clock").item.toggleDashboard();
+                    GlobalConfig.bar.popouts.statusIcons=false;
+                    first.action.clicked(null);
+                    require(pop.hasCurrent && pop.anchorItem===first,"clic de apertura manual");
+                    first.action.clicked(null);
+                    require(!pop.hasCurrent,"segundo clic para cerrar");
+                    GlobalConfig.bar.popouts.tray=false;
+                    child.activate(Qt.RightButton);
+                    require(pop.hasCurrent && pop.anchorItem===child,"menú contextual de bandeja");
+                    child.activate(Qt.RightButton);
+                    require(!pop.hasCurrent,"segundo clic de bandeja");
+                    const settings=test.findChild(bar,"taskbarSettingsAction");
+                    const power=test.findChild(bar,"taskbarPowerButton");
+                    require(settings.width===power.width && settings.height===power.height,"áreas iguales");
+                    require(center(power)-center(settings)>=power.height,"sin solapamiento");
+                    require(entry("power").y+entry("power").height<=bar.height,"sin recorte al pie");
+                    console.info("OK_BORDES"); stop(); Qt.quit(); return;
+                }
+                ++step;
+            }
+        }
+    }
+}'''
+out = bench["probe"](source, "OK_BORDES", bench["mock_tray"])
+if any(msg in out for msg in ("Unable to assign", "Internal error", "Cannot read property", "is not a function")):
+    raise SystemExit(out)
+print("Qt · indicadores, 30 cruces del límite, margen de bandeja, movimiento instantáneo, reloj y acciones de sesión correctos.")

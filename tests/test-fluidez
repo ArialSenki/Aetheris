@@ -1,0 +1,67 @@
+#!/usr/bin/python -I
+"""Mide los intervalos entre callbacks de Qt y el trabajo síncrono. No estima FPS de los monitores."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).with_name('test-inicio')))
+source = test['source'].split('        Timer {',1)[0] + r'''
+        FrameAnimation {
+            running: true
+            onTriggered: if (sample.recording && frameTime>0) sample.frames.push(frameTime*1000)
+        }
+        Timer {
+            id: sample
+            property int index: 0
+            property int step: -1
+            readonly property var profiles: ["natural","fluid","instant","custom"]
+            property var frames: []
+            property var timings: []
+            property bool recording: false
+            function p95(list) {
+                list.sort((a,b) => a-b);
+                return list[Math.ceil(.95*list.length)-1].toFixed(1);
+            }
+            interval: 86; running: true; repeat: true
+            onTriggered: {
+                if (!Motion.ready || !LS.Apps.ranked.length || !StartMenu.writable) return;
+                if (step < 0) {
+                    Motion.select(profiles[index]);
+                    if (!index) GlobalConfig.launcher.favouriteApps=["ejemplo0","ejemplo2","ejemplo1","ejemplo4"];
+                    step=0;
+                    return;
+                }
+                if (step===24) {
+                    recording=false;
+                    if (!launcher.home || !frames.length || timings.length!==24 || Motion.profile!==profiles[index]) {
+                        console.error("FALLO",index,frames.length,Motion.profile); Qt.quit(); return;
+                    }
+                    console.info("MUESTRA",profiles[index],timings.length,frames.length,p95(timings),p95(frames),frames.filter(t=>t>33.34).length);
+                    frames=[]; timings=[]; step=-1;
+                    if (++index===profiles.length) {console.info("OK_FLUIDEZ"); stop(); Qt.quit();}
+                    return;
+                }
+                recording=true;
+                const field=checks.findChild(launcher,"launcherSearch");
+                const before=Date.now();
+                switch(step%8) {
+                case 0: field.text="mus"; break;
+                case 1: field.clear(); break;
+                case 2: launcher.home.edit(true); break;
+                case 3: field.text="ejemplo"; break;
+                case 4: launcher.home.edit(false); break;
+                case 5: launcher.chooseCategory(1); break;
+                case 6: launcher.chooseCategory(0); break;
+                case 7: launcher.step(1); break;
+                }
+                timings.push(Date.now()-before);
+                step++;
+            }
+        }
+    }
+}'''
+if __name__ == '__main__':
+    output=test['probe'](source,'OK_FLUIDEZ',test['setup'])
+    print("Qt aislado por software · perfil, acciones, fotogramas Qt, p95 de acción (ms), p95 de intervalo (ms), intervalos > 33,34 ms")
+    for line in output.splitlines():
+        if 'MUESTRA ' in line:
+            print(line.split('MUESTRA ')[-1])

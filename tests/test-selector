@@ -1,0 +1,407 @@
+#!/usr/bin/python -I
+"""Comprueba el selector en una ventana invisible con el IPC de Hyprland simulado."""
+import argparse
+import json
+import os
+import re
+import shutil
+import socket
+import subprocess as sp
+import tempfile
+import threading
+from pathlib import Path
+
+PROBE = """import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Services
+import qs.modules.windowpicker
+
+ShellRoot {
+    property PickerState simulatedIPC: PickerState {
+        locked: false
+        monitors: [{id:0,name:"eDP-1"},{id:1,name:"HDMI-A-1"}]
+    }
+    property bool batchValid: false
+    property int legacyReplies: 0
+    property string simulatedArea
+    Timer { running: batchValid; interval: 70; onTriggered: pair.update("24-1 "+simulatedArea) }
+    property SnapAssist pair: SnapAssist {
+        onTestResponse: cmd => {
+            if (cmd==='aetheris_pair("23-1","0x2",43)') {
+                legacyReplies++;
+                return;
+            }
+            check(cmd==='aetheris_pair("24-1","0x2",43,2)',"respuesta segura con esquina inferior");
+            pairReply=true;
+        }
+    }
+    property bool pairValid: false
+    property bool pairReply: false
+    Connections {
+        target: pair
+        function onOpenedChanged() {
+            if (!pair.opened) return;
+            check(pair.rows.length===3 && pair.rows[0].address==="0x2" && pair.rows[2].address==="0x3", "solo candidatas y misma pantalla primero");
+            check(pair.rows[0].title==="<b>Terminal</b>" && pair.rows[2].screen!=="", "título plano y pantalla de origen");
+            check(pair.rows[1].address==="0x9" && pair.rows[1].minimized && pair.rows[0].app===pair.rows[1].app, "varias ventanas de una aplicación, incluida la minimizada de este escritorio");
+            check(pair.positions.join(",")==="0,1,2", "mitad y dos esquinas");
+            pair.choose(0,4);
+            check(pair.opened,"ignorar posición que no pertenece a la oferta");
+            check(!windows.eligible({class:"steam",title:"notificationtoasts_6_desktop",address:"0x7",mapped:true}),"no ofrecer notificaciones con Alt+Tab");
+            pairValid=true;
+            pressTimer.start();
+        }
+    }
+    // Real QML components in an unmapped window, with no keyboard grab.
+    property Window simulated: Window {
+        visible: false
+        width: 900
+        height: 700
+        property int cancellations: 0
+        SnapChoices {
+            id: choicesPanel
+            width: parent.width; height: parent.height
+            rows: pair.rows
+            positions: pair.positions
+            onChosen: (index, position) => pair.choose(index, position)
+            onHeld: pressed => pair.hold(pressed)
+        }
+        SnapChoices {
+            id: narrow
+            width: 260; height: 240
+            positions: [0,3,4]
+            rows: Array.from({length:31},(_,i)=>({address:"0x"+(100+i),pid:20,app:"foot",title:"Terminal "+i,screen:""}))
+            onCancelled: simulated.cancellations++
+        }
+        Timer {
+            id: pressTimer
+            interval: 70
+            onTriggered: {
+                const c=choicesPanel;
+                check(c.position===0 && c.selected===0 && c.split && c.labels[0]==="Mitad","la mitad libre por defecto");
+                narrow.slot=Qt.rect(0.65,0,0.33,1);
+                check(narrow.labels[0]==="Todo el hueco","espacio no equivalente a media pantalla");
+                const card=c.children[1], small=narrow.children[1];
+                check(card.width<=390 && card.height<340 && small.width<=260 && small.height<=240,"tarjeta compacta en ambas escalas");
+                function press(target,k) {
+                    const e={key:k,modifiers:0,accepted:false,isAutoRepeat:false};
+                    target.navigate(e);
+                    check(e.accepted,"tecla de ajuste "+k);
+                }
+                press(narrow,Qt.Key_Right);
+                check(narrow.position===3,"zona izquierda");
+                press(narrow,Qt.Key_3);
+                check(narrow.position===4,"zona derecha");
+                press(narrow,Qt.Key_End);
+                check(narrow.selected===30 && narrow.maxRows<5,"desplazamiento con muchas ventanas");
+                narrow.rows=narrow.rows.slice(3);
+                check(narrow.selected===27 && narrow.selectedKey==="0x130:20","conservar selección al cerrar otras ventanas");
+                press(narrow,Qt.Key_Escape);
+                check(simulated.cancellations===1,"escape cancela");
+                press(c,Qt.Key_Down);
+                press(c,Qt.Key_Left);
+                check(c.selected===1 && c.position===2,"posición independiente de la aplicación");
+                press(c,Qt.Key_Up);
+                press(c,Qt.Key_1);
+                const lower=card.children[2].children[2];
+                lower.children[1].clicked(null);
+                check(c.position===2 && c.selected===0,"clic en miniatura de posición");
+                c.held(true);
+                pair.scheduleRefresh();
+                check(pair.refreshPending && pair.holding, "mantener la selección durante el clic");
+                releaseTimer.start();
+            }
+        }
+        Timer {
+            id: releaseTimer
+            interval: 170
+            onTriggered: {
+                check(pair.opened && choicesPanel.position===2, "mantener la misma zona hasta soltar");
+                choicesPanel.held(false);
+                check(!pair.refreshPending && !pair.holding,"reanudar al soltar");
+                choicesPanel.navigate({key:Qt.Key_Return,isAutoRepeat:false,accepted:false});
+            }
+        }
+    }
+    property HyprExtras extra: HyprExtras {}
+    property int choices: 0
+    property string chosen: ""
+    property var fixtures: [
+        {class:"firefox", title:"<b>Prueba</b>", workspace:{name:"2"}, address:"0x2", pid:2, monitor:1, focusHistoryID:1, floating:true, mapped:true},
+        {class:"foot", title:"Una terminal", workspace:{name:"1"}, address:"0x1", pid:1, monitor:0, focusHistoryID:0, floating:false, mapped:true},
+        {class:"aetheris", title:"Ajustes", workspace:{name:"special:tools"}, address:"0x3", pid:3, monitor:0, focusHistoryID:2, floating:true, mapped:true},
+        {class:"hidden", title:"Oculta", address:"0x4", hidden:true, mapped:true},
+        {class:"broken", address:"bad-address", mapped:true},
+        {class:"closed", address:"0x5", mapped:false}]
+    property var clear: ({locked:false})
+    property var blocked: ({locked:true})
+    property int checked: 0
+    property PickerState windows: PickerState {
+        locked: false
+        monitors: [{id:0,name:"eDP-1"},{id:1,name:"HDMI-A-1"}]
+        onSelected: (token,address,pid) => {
+            choices++;
+            chosen=address;
+        }
+    }
+    function check(ok, label) {
+        if (!ok) { console.error("CONTROL_TEST FALLO " + label); Qt.quit(); }
+        checked++;
+    }
+    function load(step) {
+        windows.begin(step);
+        windows.present(windows.serial,clear,fixtures,fixtures[1]);
+    }
+    function key(k,mod=0) {
+        const e={key:k,modifiers:mod,accepted:false,isAutoRepeat:false};
+        panel.navigate(e);
+        check(e.accepted,"tecla " + k);
+    }
+    Window {
+        visible:false
+        width:1920; height:1080
+        PickerPanel {id:panel; width:1920; height:1080; picker:windows}
+    }
+    Component.onCompleted: {
+        load(1);
+        const area=Quickshell.screens[0].name+" 71 21 410 640 0x1 42 zones:12 0x2:43 0x3:44 0x4:45 0x5:46 0x6:47 0x7:48 0x8:49 0x9:50 0xa:51";
+        pair.update("mal "+area);
+        check(!pair.token,"descartar solicitud inválida");
+        pair.update("23-1 "+area.replace("zones:12 ",""));
+        check(pair.positions.join(",")==="0","oferta sin divisiones");
+        pair.reset();
+        pair.update("23-2 "+area.replace("zones:12","zones:34"));
+        check(pair.positions.join(",")==="0,3,4","divisiones horizontales");
+        pair.reset();
+        pair.respond("23-1","0x2",43);
+        pair.respond("23-1","0x2","43");
+        pair.respond("23-1","0x2",43,9);
+        check(legacyReplies===1,"acción predeterminada compatible y rechazo de argumentos inválidos");
+        simulatedArea=area;
+        extra.batchRequest(["j/locked", "j/clients", "j/activewindow"], (lockState, clients, focused) => {
+            simulatedIPC.begin(1);
+            simulatedIPC.present(simulatedIPC.serial,lockState,clients,focused);
+            const candidate=simulatedIPC.rows[0];
+            batchValid=simulatedIPC.opened && candidate?.address===focused.address && candidate?.monitor==="HDMI-A-1" && candidate?.workspace==="Escritorio 7" && candidate?.floating;
+            simulatedIPC.accept();
+            batchValid=batchValid && simulatedIPC.validTarget(simulatedIPC.serial,candidate.address,candidate.pid,lockState,clients);
+        });
+    }
+    property Component inactive: Component { ShellUnderTest {} }
+    Timer {
+        interval: 100; running: batchValid && pairValid && pairReply
+        onTriggered: {
+            const ls = panel.children[1].children[1].children[1];
+            check(!pair.opened && !pair.token, "cerrar tras elegir la mitad libre");
+            const mini = Object.assign({}, fixtures[1], {acceptsInput:false,visible:false,workspace:{name:"special:aetheris-min-5-1"}});
+            simulatedIPC.cancel();
+            simulatedIPC.minimizedOnly = true;
+            simulatedIPC.begin(0);
+            simulatedIPC.present(simulatedIPC.serial,clear,[fixtures[0],mini,fixtures[2]],fixtures[0]);
+            check(simulatedIPC.rows.length===1 && simulatedIPC.rows[0].address===mini.address, "selector de minimizadas");
+            check(simulatedIPC.rows[0].workspace==="Minimizada · Escritorio 5", "identificar escritorio de origen");
+            simulatedIPC.cancel();
+            check(!simulatedIPC.minimizedOnly, "Alt + Tab recupera el filtro normal");
+            check(batchValid,"carga de lote C++");
+            check(ls.height === ls.contentHeight && ls.height>200,"filas visibles");
+            check(windows.opened && windows.rows.length===3 && windows.index===1,"orden");
+            check(windows.rows[1].floating && windows.rows[1].monitor==="HDMI-A-1","flotante segundo monitor");
+            check(windows.rows[0].monitor==="eDP-1" && windows.rows[2].workspace==="Especial · tools","pantallas");
+            windows.releaseAlt(); windows.releaseAlt();
+            check(choices===1 && chosen==="0x2" && !windows.active,"soltar alt dos veces");
+            check(windows.validTarget(windows.serial,"0x2",2,clear,fixtures),"destino correcto");
+            check(!windows.validTarget(windows.serial,"0x2",2,blocked,fixtures),"bloqueado antes de activar");
+            check(!windows.validTarget(windows.serial,"0x2",99,clear,fixtures),"evitar pid reciclado");
+            check(!windows.validTarget(windows.serial,"0x2",2,clear,[]),"evitar ventana cerrada");
+            windows.begin(-1); windows.releaseAlt();
+            check(windows.acceptOnLoad && windows.loading && !windows.opened,"soltar antes de mostrar");
+            windows.present(windows.serial,clear,fixtures,fixtures[1]);
+            check(choices===2 && chosen==="0x3" && !windows.active,"cambio rápido inverso");
+            load(0); windows.releaseAlt();
+            check(windows.opened && windows.index===0,"modo persistente");
+            key(Qt.Key_Tab); check(windows.index===1,"tab");
+            key(Qt.Key_Tab,Qt.ShiftModifier); check(windows.index===0,"shift");
+            key(Qt.Key_Up); check(windows.index===2,"flecha");
+            key(Qt.Key_Right); check(windows.index===0,"flecha derecha");
+            key(Qt.Key_End); key(Qt.Key_Return); check(choices===3 && chosen==="0x3","intro");
+            load(1); key(Qt.Key_Escape); check(!windows.active && choices===3,"cancelar");
+            load(-1); windows.choose(1); check(chosen==="0x2" && choices===4,"clic");
+            windows.begin(1); const old=windows.serial; windows.cancel(); windows.begin(-1);
+            windows.present(old,clear,fixtures,fixtures[1]); check(windows.loading && !windows.opened,"respuesta tardía");
+            windows.present(windows.serial,blocked,fixtures,fixtures[1]);check(!windows.active,"bloqueo del compositor");
+            load(1); windows.locked=true; check(!windows.active && windows.rows.length===0,"limpieza inmediata");
+            windows.begin(1); check(!windows.active,"impedir inicio");
+            windows.locked=false; windows.begin(1);windows.begin(1);windows.present(windows.serial,clear,fixtures,fixtures[1]);
+            check(windows.index===2,"repetición rápida");
+            windows.present(++windows.serial,clear,[fixtures[1],fixtures[0]],fixtures[1]);
+            check(windows.rows.length===2 && windows.index===1,"cerrar selección");
+            windows.present(++windows.serial,clear,[],{});check(!windows.active,"sin ventanas");
+            const many=Array.from({length:22},(_,i)=>({class:"foot",title:"Terminal "+i,workspace:{name:"5"},address:"0x"+(i+1).toString(16),mapped:true,focusHistoryID:i,pid:i}));
+            windows.begin(-1);windows.present(windows.serial,clear,many,many[0]);
+            check(windows.index===21 && windows.rows.length===22,"última de 22");
+            check(ls.height>0 && ls.height<panel.height,"lista larga");
+            check(ls.count===22,"todas las ventanas");
+            ls.reveal(); check(ls.contentY>0, "hacer visible la última");
+            key(Qt.Key_Tab); check(windows.index===0,"rotación de lista larga");
+            windows.cancel(); windows.begin(1);windows.present(windows.serial,{},fixtures,fixtures[0]);
+            check(!windows.active,"no mostrar si falta estado");
+            windows.begin(1);windows.present(windows.serial,clear,[fixtures[0]],fixtures[0]);
+            check(windows.index===0 && windows.rows.length===1,"una sola ventana");
+            windows.cancel();
+            windows.begin(1);windows.present(windows.serial,clear,fixtures,{}); check(windows.index===0,"desde escritorio vacío"); windows.cancel();
+            load(1); windows.releaseAlt(); windows.remember("0x2",2);
+            windows.begin(1);
+            windows.present(windows.serial,clear,[fixtures[0],Object.assign({},fixtures[1],{focusHistoryID:3}),fixtures[2]],fixtures[0]);
+            check(windows.rows[windows.index].address==="0x1","volver pese a foco intermedio");
+            windows.cancel();
+            const game={class:"steam_app_1808500",address:"0xaa",pid:56,mapped:true,visible:true,fullscreen:2,workspace:{id:1},monitor:0,focusHistoryID:0};
+            const under={class:"editor",address:"0xbb",pid:57,mapped:true,visible:false,acceptsInput:false,fullscreen:0,workspace:{id:1},monitor:0,focusHistoryID:1};
+            const browser=Object.assign({},under,{class:"firefox",address:"0xcc",pid:58,focusHistoryID:2});
+            const group=[browser,under,game,Object.assign({},under,{address:"0xdd",monitor:1}),
+                Object.assign({},under,{address:"0xee",workspace:{id:2}}),
+                Object.assign({},under,{address:"0xfe",visible:true}),
+                Object.assign({},under,{address:"0xff",class:"steam",title:"notificationtoasts_6_desktop"})];
+            windows.begin(1);windows.present(windows.serial,clear,group,game);
+            check(windows.rows.length===3 && windows.rows[windows.index].address===under.address,"Alt+Tab bajo pantalla completa");
+            windows.releaseAlt();
+            check(chosen===under.address && windows.validTarget(windows.serial,chosen,57,clear,group),"activar ventana tapada");
+            check(!windows.validTarget(windows.serial,chosen,57,clear,[under]),"rechazar sin cobertura");
+            check(!windows.validTarget(windows.serial,chosen,57,blocked,group),"respetar bloqueo");
+            windows.begin(-1);windows.releaseAlt();windows.present(windows.serial,clear,group,game);
+            check(chosen===browser.address,"selección rápida inversa bajo juego");
+            const before=choices;
+            windows.waitForHold=true;load(1);
+            check(!windows.showPanel && windows.opened,"toque sin superficie de teclado");
+            windows.releaseAlt();windows.checkHold(true);
+            check(!windows.active && choices===before+1,"soltar antes del temporizador");
+            windows.waitForHold=true;windows.begin(1);windows.checkHold(false);
+            windows.present(windows.serial,clear,fixtures,fixtures[1]);
+            check(!windows.active && choices===before+2,"Alt ya suelto durante la carga");
+            windows.waitForHold=true;load(1);windows.checkHold(true);
+            check(windows.showPanel,"mantener Alt muestra el selector");
+            windows.releaseAlt();windows.releaseAlt();
+            check(!windows.showPanel && choices===before+3,"confirmar una sola vez");
+            load(0);windows.checkHold(false);windows.releaseAlt();
+            check(windows.showPanel,"Ctrl + Alt + Tab permanece abierto");
+            windows.cancel();
+            console.info("CONTROL_TEST",checked,"pruebas correctas");
+            Qt.quit()
+        }
+    }
+}
+"""
+
+
+def require(ok, message):
+    if not ok:
+        raise SystemExit(message)
+
+
+def probe(q, dirs):
+    for d in dirs:require(d.is_dir(),f"No existe {d}")
+    for mod in ['Caelestia','Castellano']:
+        require(any((d/mod/'qmldir').is_file() for d in dirs),f"Falta {mod}/qmldir en las rutas de plugins.")
+    with tempfile.TemporaryDirectory(prefix='test-selector-', ignore_cleanup_errors=True) as name:
+        tmp=Path(name)
+        runtime=tmp/'run'
+        runtime.mkdir(mode=0o700)
+        conf=tmp/'interfaz'
+        conf.mkdir()
+        for folder in ('assets','components','daemons','modules','services','utils'):
+            shutil.copytree(q/folder,conf/folder)
+        shutil.copy2(q/'shell.qml',conf/'ShellUnderTest.qml')
+        # Never map an overlay, obtain keyboard focus or execute a command in the test session.
+        pair=conf/'modules/windowpicker/SnapAssist.qml'
+        ui=pair.read_text()+(pair.parent/'SnapChoices.qml').read_text()
+        require(not re.search(r"ScreencopyView|captureSource|refreshToplevels|requestPreviews",ui),"El ajuste debe funcionar sin capturas")
+        require("aetheris-elegir" not in ui and "visibleChoices" not in ui, "No crear capas sobre las aplicaciones")
+        code=pair.read_text().replace("active: root.opened","active: false")
+        code=code.replace("id: root","id: root\n    signal testResponse(string cmd)",1)
+        code=code.replace('Hypr.extras.batchMessage(["eval " + cmd]);','root.testResponse(cmd);')
+        require("execDetached" not in code and "batchMessage" not in code and "active: false" in code,"No se ha podido aislar el asistente")
+        wayland=os.path.join(os.environ.get("XDG_RUNTIME_DIR",""),os.environ.get("WAYLAND_DISPLAY",""))
+        backend="wayland" if os.environ.get("WAYLAND_DISPLAY") and os.environ.get("QT_QPA_PLATFORM")!="offscreen" else "offscreen"
+        source=PROBE
+        if backend=="offscreen":
+            # PanelWindow is unavailable when testing without a display server.
+            # Exercise the actual selection card in the invisible Window above.
+            code=code[:code.index("    LazyLoader {")]+"}\n"
+            notifications=conf/'services/NotifData.qml'
+            notifications.write_text(notifications.read_text().replace('PanelWindow {','Rectangle {').replace('mask: Region {}',''))
+            source=source.replace("    property Component inactive: Component { ShellUnderTest {} }", "")
+        pair.write_text(code)
+        (conf/'shell.qml').write_text(source)
+        path=os.pathsep.join(map(str,dirs))
+        (tmp/'aetheris').symlink_to('/usr/bin/false')
+        env=dict(USER="prueba", SHELL="/bin/bash", PATH=name+':/usr/bin', HOME=name,TMPDIR=name,XDG_RUNTIME_DIR=str(runtime),WAYLAND_DISPLAY=wayland,
+                 XDG_CONFIG_HOME=name+'/config',XDG_CACHE_HOME=name+'/cache',XDG_DATA_HOME=name+'/data',
+                 XDG_STATE_HOME=name+'/state',QML_IMPORT_PATH=path,QML2_IMPORT_PATH=path,
+                 LANG='es_ES.UTF-8',LC_ALL='es_ES.UTF-8',QT_QPA_PLATFORM=backend,QT_QUICK_BACKEND='software',
+                 DBUS_SYSTEM_BUS_ADDRESS='unix:path='+name+'/none',DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/none')
+        hypr=runtime/'hypr'/'test-fake'
+        hypr.mkdir(parents=True)
+        env['HYPRLAND_INSTANCE_SIGNATURE']='test-fake'
+        def serve(server):
+            while True:
+                connection,_=server.accept()
+                with connection:
+                    data=connection.recv(4096)
+                    if data.startswith(b"[[BATCH]]"):
+                        client = dict(address="0x1", mapped=True, pid=42, workspace={"name":"7"},
+                                      title="Terminal", floating=True, monitor=1, focusHistoryID=0)
+                        client["class"] = "foot"
+                        response = [{"locked":False}, [client], {"address":"0x1"}]
+                        if b"j/clients" in data and b"j/activewindow" not in data:
+                            clients = [dict(client,fullscreen=0)]
+                            for i, app in enumerate(["foot","editor","steam_proton","pinentry-qt","hidden","steam","no-input"],2):
+                                clients.append(dict(clients[0], **{"class": app}, address=f"0x{i}", pid=41+i,
+                                                    title="notificationtoasts_6_desktop" if i==7 else "<b>Terminal</b>",
+                                                    size=[1228,693], stableId=f"ab{i}",
+                                                    visible=True,acceptsInput=i!=8,hidden=i==6, monitor=0 if i==3 else 1,
+                                                    focusHistoryID=10-i))
+                            clients.extend([dict(clients[1], address="0x9", pid=50, workspace={"name":"special:aetheris-min-7-0"},
+                                                 title="Otra terminal", acceptsInput=False, visible=False, focusHistoryID=14),
+                                            dict(clients[1], address="0xa", pid=51, workspace={"name":"special:aetheris-min-2-1"},
+                                                 acceptsInput=False, visible=False)])
+                            response = [{"locked":False}, clients]
+                        elif b"j/activewindow" not in data:
+                            response = [{}]
+                        connection.sendall(("\n"*3).join(map(json.dumps, response)).encode())
+                    else:
+                        connection.sendall(b"[]" if b'descriptions' in data else b"{}")
+        server=socket.socket(socket.AF_UNIX)
+        server.bind(str(hypr/'.socket.sock'))
+        server.listen(10)
+        listener=socket.socket(socket.AF_UNIX)
+        listener.bind(str(hypr/'.socket2.sock'))
+        listener.listen(10)
+        threading.Thread(target=serve,args=(server,),daemon=True).start()
+        try: result=sp.run(['qs','-p',conf/'shell.qml'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=5)
+        except sp.TimeoutExpired as e:
+            print(bytes(e.stdout).decode(errors="replace")[-2000:])
+            raise
+        output = result.stdout
+        errors = [l for l in output.splitlines() if re.search("ERROR|TypeError|ReferenceError|SyntaxError|FALLO|Binding loop|Cannot assign",l)]
+        success = re.search(r"CONTROL_TEST (\d+) pruebas correctas", output)
+        require(not errors and success and not result.returncode, "Fallo del selector\n" + "\n".join(errors or output.splitlines()[-12:]))
+        print(f"Selector de ventanas · {success[1]} comprobaciones correctas con IPC simulado.")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("qml", type=Path, nargs="?", default=Path(__file__).resolve().parents[1]/"shell")
+    parser.add_argument("plugins", type=Path, nargs="*")
+    args = parser.parse_args()
+    default = Path(__file__).resolve().parents[1]/"stage/lib/qt6/qml"
+    shell = args.qml.parent if args.qml.is_file() else args.qml
+    picker = (shell/"modules/windowpicker/WindowPicker.qml").read_text()
+    delay = re.search(r"Timer\s*\{[^{}]*?interval:\s*WindowPreferences.values.selector[^{}]*?onTriggered:\s*controller\.checkHold\(", picker)
+    require(delay and "selector: 215" in (shell/"services/WindowPreferences.qml").read_text(), "El selector debe evitar destellos en toques de hasta 190 ms.")
+    for component in ("WindowPicker", "SnapAssist"):
+        require(re.search(r"\b" + component + r"\s*\{", (shell/"shell.qml").read_text()), f"Falta {component} en shell.qml")
+    for action in ("Open", "Next", "Previous", "ReleaseAlt"):
+        require(f'name: "windowPicker{action}"' in picker, "Falta acceso de Hyprland para " + action)
+    for action in ("open", "next", "previous", "releaseAlt", "accept", "cancel"):
+        require(f"function {action}()" in picker, "Falta método IPC " + action)
+    probe(shell.resolve(), [p.resolve() for p in (args.plugins or [default])])

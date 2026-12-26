@@ -1,0 +1,188 @@
+#!/usr/bin/lua
+local windows,moved,closed,output={},nil,nil,nil
+hl={layer_rule=function()end,get_window=function(key)return windows[key]end,
+    get_layers=function()return {{namespace="aetheris-controles",mapped=true,x=1171,y=24,w=102,h=23}}end,
+    dsp={window={move=function(args)
+        moved=args.window
+        moved.workspace={name=args.workspace,special=args.workspace:match("^special:")~=nil,id=tonumber(args.workspace) or -99}
+    end,fullscreen=function(args)
+        local win=args.window
+        win.fullscreen=(args.action=="set" or not args.action and win.fullscreen==0) and 1 or 0
+    end,close=function(args)closed=args.window end}},
+    dispatch=function()return {ok=true}end}
+local m={name="asus",x=0,y=0,size={width=2560,height=1440}}
+local function make(id,x,y,class)
+    local w={monitor=m,at={x=x,y=y},size={x=1228,y=693},visible=true,active=false,
+        workspace={id=4,name="4"},pid=51,address="0x"..id,stable_id=id,fullscreen=0,class=class}
+    windows["address:"..w.address]=w
+    return {client=w,x=x,y=y,r=x+1228,b=y+693}
+end
+local allowed=function(w)return not w.workspace.special and w.visible and w.fullscreen<2 and w.class~="game"end
+local c=dofile('mantenimiento/controles.lua').setup(allowed,function(v)output=v end)
+local first=make("aa",81,21,"Thunar")
+local second=make("bb",1311,21,"editor")
+local w=first.client
+local bars={aa={{l=354,t=3,r=1192,b=26}}}
+local ids={aa={pid=w.pid}}
+local function scan()c.scan({first,second},{},bars,ids)end
+scan()
+assert(output:find("asus aa 51 1171 24 102 23 1 0") and output:find("asus bb 51 2437 21 102 30 0 0"))
+assert(c.hit({x=1184,y=30}) and not c.hit({x=1277,y=30}))
+bars.aa={{l=354,t=1,r=1074,b=26},{l=1114,t=1,r=1222,b=26}}
+scan();assert(output:find("asus aa 51 1201 22 102 25 1 0"))
+bars.aa={{l=354,t=1,r=1074,b=26}}
+scan();assert(output:find("asus aa 51 1207 21 102 30 0 0"))
+bars.aa={{l=354,t=3,r=1192,b=26}}
+scan();assert(c.action("aa",51,"max") and w.fullscreen==1)
+assert(not c.action("aa",51,"max"))
+scan()
+assert(c.action("aa",51,"min") and moved==w and w.workspace.special)
+assert(w.workspace.name=="special:aetheris-min-4-1")
+assert(not c.action("aa",51,"close"))
+assert(c.restore(w) and w.workspace.id==4 and not w.workspace.special and w.fullscreen==1)
+scan();assert(c.action("aa",51,"min"))
+local ok, maximized=c.restore(w,true)
+assert(ok and maximized and w.workspace.id==4 and not w.workspace.special and w.fullscreen==0)
+w.fullscreen=1
+scan();assert(c.action("aa",51,"max") and w.fullscreen==0)
+scan()
+assert(c.action("bb",51,"min") and second.client.workspace.name=="special:aetheris-min-4-0")
+assert(c.restore(second.client) and second.client.fullscreen==0)
+assert(not c.action("aa",44,"close"))
+w.stable_id="cc";assert(not c.action("aa",51,"close"));w.stable_id="aa"
+w.at.x=80;assert(not c.action("aa",51,"close"));w.at.x=81
+w.workspace.id=2;assert(not c.action("aa",51,"close"));w.workspace.id=4
+assert(not closed and c.action("aa",51,"close") and closed==w)
+c.forget({stable_id=w.stable_id,pid=w.pid+1,address=w.address})
+assert(output~="")
+c.forget(w)
+assert(output:find("asus bb ") and not output:find("asus aa ") and not c.action("aa",51,"close"))
+scan()
+assert(output~="")
+for _,app in ipairs({"steam","Chatgpt","firefox","brave-origin","game"})do
+    first.client.class=app
+    c.scan({first},{},bars,ids);assert(output=="")
+end
+first.client.class="Thunar";c.scan({first},{asus=true},bars,ids);assert(output=="")
+local above=make("ce",550,20,"firefox")
+c.scan({above,first},{},bars,ids);assert(output=="")
+scan();c.clear();assert(output=="" and not c.action("aa",51,"close"))
+print("Controles de ventana, superposición, identidad, restauración y exclusiones correctos.")
+
+local minimal=true
+local style=dofile('mantenimiento/controles.lua').setup(allowed,function(v)output=v end,function()return minimal end)
+local function row(z)
+    style.scan({first},{},{aa=z},ids)
+    return output
+end
+assert(row({native=true})=="" and not style.action("aa",51,"close"))
+assert(row({{l=1114,t=1,r=1222,b=35}})=="asus aa 51 1213 21 96 36 1 0 1")
+local edge={{l=1114,t=1,r=1222,b=26}}
+assert(row(edge)=="asus aa 51 1213 21 96 27 1 0 1")
+assert(row({{l=190,t=1,r=1222,b=19}})=="asus aa 51 1213 21 96 20 1 0 1")
+assert(row({{l=354,t=1,r=1192,b=26}})=="asus aa 51 1177 22 96 25 1 0 2")
+assert(row({{l=1140,t=1,r=1222,b=26}})=="asus aa 51 1213 21 96 36 0 0 1")
+minimal=false
+assert(row(edge)=="asus aa 51 1201 22 102 25 1 0")
+print("Iconos compactos, margen, barra baja, estilo circular y controles nativos correctos.")
+local api=dofile("mantenimiento/controles.lua")
+local snap=dofile("mantenimiento/ajuste.lua")
+local mo=make("ada",2641,31,"steam_proton")
+local app=mo.client
+app.monitor={name="eDP-1",x=2560,y=0,size={width=1920,height=1080}}
+app.size={x=1808,y=1018}
+mo.r,mo.b=4449,1049
+app.title="Demo – Mod Organizer 2: Revamped v2.0.0-rc.6"
+app.content_type="none";app.xwayland=true;app.mapped=true
+local function permit(t)return snap.eligible(t)end
+minimal=true
+local tool=api.setup(permit,function(v)output=v end,function()return minimal end,snap.organizer)
+local function update()tool.scan({mo},{},{},{})return output end
+assert(permit(app) and snap.organizer(app))
+assert(update()=="eDP-1 ada 51 1665 40 96 36 1 0 2")
+local original=app.title
+app.title=original.." (usuario +aetheris)"
+assert(update()=="eDP-1 ada 51 1665 40 96 36 1 0 2")
+app.title=original.."+aetheris"
+assert(update()=="eDP-1 ada 51 1793 31 96 36 1 0 1")
+app.title=original.."+aetheris (usuario*)"
+app.fullscreen=1
+assert(update()=="eDP-1 ada 51 1793 31 96 36 1 1 1")
+minimal=false
+assert(update()=="eDP-1 ada 51 1787 31 102 30 1 1")
+minimal=true
+app.fullscreen=0
+app.content_type="game";assert(not tool.action("ada",51,"close") and update()=="")
+app.content_type="none";app.tags={"aetheris-dialog"};assert(update()=="")
+app.tags={};app.title="Ajustes";assert(update()=="")
+app.title="Demo – Mod Organizer 2: Revamped v2";app.class="steam_app_123"
+assert(update()=="")
+print("MO2 Revamped respeta campana y menú, con exclusión de diálogos y juegos.")
+
+-- Execute the real callbacks with an isolated Lua environment and fake clients.
+local file=assert(io.open("mantenimiento/ventanas.lua","r"))
+local callbacks=assert(file:read("*a"):match("(local function standard%(w%).-)\ngrips=dofile"))
+file:close()
+local handlers,keys,active={},{}
+local mock=setmetatable({
+    get_active_window=function()return active end,
+    on=function(event,callback)handlers[event]=callback end,
+    bind=function(key,callback)keys[key]=callback end,
+},{__index=hl})
+local env=setmetatable({
+    hl=mock,controlModule=api,adjustment=snap,publish=function()end,showButtons=false,
+    aetheris_front=function(address,pid)
+        local target=windows["address:"..address]
+        assert(target and target.pid==pid)
+        return handlers.restore(target)
+    end,
+},{__index=_G})
+local init=assert(load(callbacks.."\nreturn buttonAllowed","@controles-aislados","t",env))
+local accepts=init()
+handlers.restore=env.buttons.restore
+local event=assert(handlers["window.minimize"])
+local shortcut=assert(keys["ALT + F9"])
+for _,class in ipairs({"Chatgpt","firefox","Thunar","editor"}) do
+    active=make("c4",120,34,class).client
+    active.mapped=true
+    for _,show in ipairs({true,false}) do
+        env.showButtons=show
+        for _,maximized in ipairs({0,1}) do
+            active.fullscreen=maximized
+            assert(accepts(active)==show)
+            event(active,nil);assert(active.workspace.id==4)
+            event(active,true)
+            assert(active.workspace.name=="special:aetheris-min-4-"..maximized)
+            event(active,true);assert(active.workspace.special)
+            active.accepts_input=false;active.visible=false
+            event(active,false)
+            assert(active.workspace.id==4 and active.fullscreen==maximized)
+            active.accepts_input=true;active.visible=true
+            shortcut();assert(active.workspace.special)
+            event(active,false);assert(active.workspace.id==4 and active.fullscreen==maximized)
+        end
+    end
+end
+env.showButtons=true
+active.tags={"aetheris-mo2-dialog"};assert(not accepts(active))
+active.tags=nil
+for _,class in ipairs({"steam_app_123","gamescope","org.quickshell","polkit-gnome-authentication-agent-1"}) do
+    active.class=class
+    shortcut();event(active,true);assert(active.workspace.id==4)
+end
+active.class="Chatgpt"
+active.fullscreen=2;shortcut();assert(active.workspace.id==4)
+active.fullscreen=1
+local move=hl.dsp.window.move
+hl.dsp.window.move=function()end
+assert(not env.buttons.minimize(active) and active.workspace.id==4 and active.fullscreen==1)
+hl.dsp.window.move=move
+active.workspace={name="aetheris-min-4-1",addressable_name="special:aetheris-min-4-1",special=true}
+event(active,false);assert(active.workspace.id==4)
+for _,name in ipairs({"special:music","special:aetheris-min-0-0","special:aetheris-min-4-2","special:aetheris-min-3-1x"}) do
+    active.workspace={name=name,special=true}
+    event(active,false)
+    assert(active.workspace.name==name)
+end
+active=nil;shortcut();event(nil,true);event(nil,false)
+print("Solicitudes nativas, Alt + F9, recuperación, ventanas maximizadas y exclusiones correctas.")

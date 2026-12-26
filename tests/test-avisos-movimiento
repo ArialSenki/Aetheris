@@ -1,0 +1,227 @@
+#!/usr/bin/python -I
+"""Prueba las vistas y sus transiciones fuera de sesión, sin audio, avisos ni comandos de energía reales."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).resolve().with_name("test-personalizacion-extra")))
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia.Config
+import Caelestia.State
+import qs.components
+import qs.services
+import qs.modules.sidebar as Sidebar
+import qs.modules.notifications as Notices
+import qs.modules.osd as Osd
+import qs.modules.session as Session
+
+ShellRoot {
+    id: harness
+    ScreenState { id: state; modelData: Quickshell.screens[0] }
+    Component { id: sample; NotifData {} }
+    function check(ok, label) { if (!ok) console.error("ERROR", label) }
+    function create(index, popup) {
+        return sample.createObject(harness, {
+            notificationId: String(index), appName: ["Correo","Aetheris","Mensajes"][index%3],
+            popup, expireTimeout: 20000, summary: "Aviso " + index, body: "Texto de prueba para comprobar el ajuste y la expansión."
+        });
+    }
+    function checkPanel(panel, opened) {
+        check(panel.visible === opened && panel.offsetScale === (opened ? 0 : 1)
+            && panel.opacity === (opened ? 1 : 0), "estado final " + panel.objectName);
+    }
+    Window {
+        visible: true; width: 1240; height: 800
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            Config.screen: "Simulada"
+            Tokens.screen: "Simulada"
+            Item {
+                width:344; height: scene.height; x:18
+                Session.Wrapper {
+                    id: session; objectName:"sesion"
+                    screenState: state; sidebarVisible: false
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            Item {
+                x:384; width:320; height:scene.height
+                Osd.Wrapper {
+                    id: osd; objectName:"osd"
+                    screen: state.modelData; screenState: state; sidebarOrSessionVisible: false
+                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+            Sidebar.Wrapper {
+                id: side; objectName:"lateral"
+                screenState: state; anchors.right: parent.right
+                anchors.top: parent.top; anchors.bottom: parent.bottom
+            }
+            Notices.Wrapper {
+                id: notes
+                sidebarPanel: side; screenState: state
+                utilitiesPanel: null; sessionPanel:null; osdPanel:null
+                anchors.top: parent.top; anchors.right: parent.right
+            }
+        }
+        Timer {
+            property int step
+            property var packet
+            interval: 195; running:true; repeat:true
+            onTriggered: {
+                const check = harness.check;
+                switch (++step) {
+                case 1:
+                    GlobalConfig.osd.hideDelay = 500;
+                    GlobalConfig.osd.enableMicrophone = true;
+                    packet = harness.create(1,true);
+                    Notifs.list = [packet];
+                    break;
+                case 2:
+                    check(packet.locks.size > 0 && notes.height > 0 && packet.timer.running, "aviso visible");
+                    state.sidebar = true;
+                    break;
+                case 3:
+                    check(!packet.popup && side.visible, "traslado al historial");
+                    state.sidebar = false;
+                    state.sidebar = true;
+                    break;
+                case 4:
+                    Motion.savedProfile = "custom";
+                    Motion.customTransition = "fade";
+                    state.session = true;
+                    state.osd = true;
+                    break;
+                case 5:
+                    check(side.offsetScale === 0 && session.offsetScale === 0 && osd.offsetScale === 0, "fundido sin desplazamiento");
+                    check(!packet.locks.size || !notes.visible, "aviso retirado");
+                    check(session.view.ready, "sesión disponible");
+                    session.view.testButton.exec();
+                    session.view.testButton.exec();
+                    check(session.view.pending && !AudioMock.dispatchCount, "retardo de seguridad");
+                    state.session = false;
+                    state.session = true;
+                    check(!session.view.pending, "cancelar confirmación al reabrir");
+                    break;
+                case 6:
+                    Motion.savedProfile = "instant";
+                    state.sidebar = false; state.session = false; state.osd = false;
+                    for (const p of [side,session,osd]) harness.checkPanel(p,false);
+                    for (let i=0; i<10; ++i) {
+                        state.sidebar = i%2 > 0;
+                        state.session = i%2 > 0;
+                        for (const p of [side,session]) harness.checkPanel(p, i%2>0);
+                    }
+                    session.view.testButton.exec();
+                    state.launcher = true;
+                    check(!session.view.pending, "Inicio cancela la acción pendiente");
+                    state.launcher = false;
+                    session.view.testButton.exec();
+                    check(!AudioMock.dispatchCount, "modo instantáneo mantiene el retardo");
+                    osd.show();
+                    osd.hovered = true;
+                    break;
+                case 7:
+                    check(osd.view && osd.view.testOutput, "controles de audio");
+                    osd.view.testOutput.muteRequested();
+                    check(AudioMock.muted, "silenciar salida simulada");
+                    osd.view.testOutput.muteRequested();
+                    check(!AudioMock.muted, "activar salida simulada");
+                    break;
+                case 8:
+                    check(state.osd && osd.visible, "mantener OSD con el puntero encima");
+                    Notifs.list = [packet, ...Array.from({length:65}, (_,i) => harness.create(i+2,false))];
+                    side.props.expandedNotifs = ["Correo", "Aetheris", "Mensajes"];
+                    break;
+                case 9:
+                    check(state.osd && side.view.dock.notifCount === 66, "avisos agrupados");
+                    osd.hovered = false;
+                    session.view.testButton.exec();
+                    check(AudioMock.dispatchCount === 1 && !state.session, "solo se invocó el simulador una vez");
+                    side.view.dock.confirm.request();
+                    state.sidebar = false;
+                    state.sidebar = true;
+                    check(!side.view.dock.confirm.running, "cancelar borrado al cerrar");
+                    side.view.dock.confirm.request();
+                    const recent = harness.create(300,false);
+                    Notifs.list = [recent, ...Notifs.list];
+                    side.view.dock.confirm.request();
+                    state.sidebar = false;
+                    check(!side.view && Notifs.clearing, "borrado independiente del panel");
+                    break;
+                case 10:
+                    check(Notifs.notClosed.length===1 && Notifs.notClosed[0].notificationId==="300","conservar avisos nuevos");
+                    Motion.savedProfile = "fluid";
+                    RuntimeState.gameMode = true;
+                    break;
+                case 11:
+                    check(Motion.reduced && Notifs.list.length===1, "liberar todos los grupos en modo juego");
+                    packet = harness.create(400,true);
+                    Notifs.list = [packet, ...Notifs.list];
+                    break;
+                case 12:
+                    check(!state.osd && notes.visible && packet.locks.size, "cierre de OSD y apertura de avisos");
+                    packet.close();
+                    break;
+                case 13:
+                    check(Notifs.list.length===1 && !notes.visible, "fin de la retirada reducida");
+                    RuntimeState.gameMode = false;
+                    state.sidebar = true;
+                    state.session = true;
+                    state.osd = true;
+                    osd.hovered = true;
+                    break;
+                case 16:
+                    for (const p of [side,session,osd]) harness.checkPanel(p,true);
+                    check(!session.view.pending && AudioMock.dispatchCount===1, "sin confirmación residual");
+                    check(side.view.dock.testList.contentHeight > 90, "tarjeta restaurada");
+                    check(osd.view.testInput.item, "micrófono en pantalla sin control de brillo");
+                    console.info("PERSONALIZACION_OK");
+                    running = false;
+                    QUIT_ACTION
+                }
+            }
+        }
+    }
+}'''
+
+def fixture(conf, td, replace):
+    test['settings_fixture'](conf, td, replace)
+    # The software backend cannot render RoundedMask, so keep its source visible.
+    replace('components/ClipRect.qml', 'hideSource: true', 'hideSource: false')
+    for folder in ('session','sidebar','osd'):
+        replace('modules/'+folder+'/Wrapper.qml', '    id: root', '    id: root\n    readonly property alias view: content.item')
+    replace('modules/sidebar/Content.qml','NotifDock {','NotifDock { id: messages')
+    replace('modules/sidebar/Content.qml','    id: root','    id: root\n    readonly property alias dock: messages')
+    replace('modules/sidebar/NotifDock.qml','    id: root','    id: root\n    readonly property alias confirm: confirmClear\n    readonly property alias testList: notifList')
+    replace('modules/session/Content.qml','    id: root','    id: root\n    readonly property alias testButton: shutdown')
+    replace('modules/session/Content.qml','SessionManager.exec(command)', 'AudioMock.fakeDispatch(command)')
+    replace('modules/session/Content.qml','Quickshell.execDetached(command)', 'console.error("ERROR despacho externo")')
+    session=(conf/'modules/session/Content.qml').read_text()
+    assert 'SessionManager.exec' not in session and 'execDetached' not in session
+    replace('modules/osd/Wrapper.qml', 'Brightness.getMonitorForScreen(root.screen)', 'null')
+    replace('modules/osd/Content.qml', '    id: root','    id: root\n    readonly property alias testOutput: output\n    readonly property alias testInput: microphone')
+    for f in ('Content','Wrapper'):
+        replace('modules/osd/'+f+'.qml','Audio.', 'AudioMock.')
+    replace('modules/osd/Wrapper.qml','target: Audio\n','target: AudioMock\n')
+    (conf/'services/AudioMock.qml').write_text('''pragma Singleton
+import QtQuick
+import Quickshell
+Singleton {
+    property int dispatchCount
+    function fakeDispatch(command) { ++dispatchCount; return true; }
+    property QtObject sink: QtObject { property bool ready: true; property QtObject audio: QtObject { property bool muted } }
+    property QtObject source: QtObject { property bool ready: true; property QtObject audio: QtObject { property bool muted } }
+    property real volume: 0.62
+    property real sourceVolume: 0.34
+    property bool muted: sink.audio.muted
+    property bool sourceMuted: source.audio.muted
+}
+''')
+    source=conf/'services/Notifs.qml'
+    text=source.read_text()
+    source.write_text(text[:text.index('    NotificationServer {')]+text[text.index('    FileView {'):])
+
+test['probe'](qml, fixture, 'extra-personalizacion-avisos.png',
+              'OK · Apertura y cierre rápidos, modo juego, 66 avisos, OSD y confirmaciones de sesión simuladas.')

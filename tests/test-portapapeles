@@ -1,0 +1,87 @@
+#!/usr/bin/python -I
+"""Se ejecuta con una base temporal, sin wayland ni historial del usuario."""
+import runpy, subprocess, json, tempfile
+from pathlib import Path
+probe = runpy.run_path('tests/test-personalizacion-extra')['probe']
+def setup(td):
+    env = dict(PATH=str(td)+':/usr/bin', HOME=str(td), XDG_CACHE_HOME=str(td/'cache'), XDG_CONFIG_HOME=str(td/'config'))
+    for program, body in [('locktest', "echo '{\"locked\":false}'"), ('wl-copy','cat > "$HOME/out"')]:
+        p = td/program
+        p.write_text('#!/bin/sh\n'+body+'\n')
+        p.chmod(0o700)
+    for data in [b"Entrada de ejemplo",b"<i>Nota</i> de prueba",b"Reuni\xc3\xb3n a las 16:00"]:
+        subprocess.run(["cliphist", "store"], env=env, input=data, check=True)
+    return env
+with tempfile.TemporaryDirectory() as name:
+    td = Path(name)
+    env = setup(td)
+    (td/'hyprctl').symlink_to(td/'locktest')
+    def send(action, key=''):
+        return json.loads(subprocess.check_output(['/usr/bin/python', '-I','-S','shell/modules/clipboard/history.py'],
+            input=json.dumps(dict(action=action,key=key)).encode(), env=env))
+    rows = send('list')['items']
+    assert len(rows)==3
+    assert send('copy',rows[1]['key'])['copied'] and (td/'out').read_bytes()==b'<i>Nota</i> de prueba'
+    assert len(send('delete',rows[1]['key'])['items'])==2
+    assert send('delete',rows[1]['key']).get('error')
+    (td/'locktest').write_text('#!/bin/sh\necho \'{"locked":true}\'\n')
+    assert all(send(op,rows[0]['key'])==dict(locked=True) for op in ('copy','list','delete'))
+def fixture(conf, td, replace):
+    setup(td)
+    replace('modules/clipboard/history.py','"hyprctl"', '"locktest"')
+    (td/'state/aetheris').mkdir(parents=True)
+    p = Path.home()/'.local/state/aetheris/scheme.json'
+    if p.is_file(): (td/'state/aetheris/scheme.json').write_bytes(p.read_bytes())
+qml = '''import Castellano 1.0
+import QtQuick
+import Quickshell
+import qs.modules.clipboard
+import qs.modules.dashboard
+import qs.services
+ShellRoot {
+    Window {
+        visible: true; width: 900; height: 630
+        Rectangle {
+            id: scene; anchors.fill: parent; color: Colours.palette.m3surface
+            WeatherTab {
+                id: weather; width: 840; height: implicitHeight
+                Component.onCompleted: {
+                    Weather.cc = {tempC:10,feelsLikeC:9,sunrise:"2026-03-01 08:00",sunset:"2026-03-01 18:00",weatherCode:2}
+                    Weather.forecast = Array(7).fill({date:"2026/03/01",minTempC:0,maxTempC:10,icon:"cloud"})
+                    Weather.hourlyForecast = Array(7).fill({timestamp:"2026-03-01T22:00",tempC:7,precipChance:40,icon:"cloud"})
+                    hourly = true
+                }
+            }
+            ClipboardView {id: panel; anchors.fill: parent; removing:true;visible:false}
+        }
+        Timer {
+            interval: 400; running: true
+            onTriggered: {
+                if (!weather.byHour || panel.revealed || panel.items.length) console.error("ERROR inicial")
+                weather.visible=false
+                panel.visible=true
+                panel.reveal()
+                step.start()
+            }
+        }
+        Timer {
+            id: step; interval: 700
+            onTriggered: {
+                if (panel.items.length !== 3) console.error("ERROR lista",panel.problem)
+                panel.choose(panel.items[0])
+                if (!panel.confirmKey || panel.items.length !== 3) console.error("ERROR confirmación")
+                panel.choose(panel.items[0])
+                finish.start()
+            }
+        }
+        Timer {
+            id: finish; interval: 550
+            onTriggered: {
+                if (panel.items.length !== 2 || panel.confirmKey) console.error("ERROR eliminar")
+                console.info("PERSONALIZACION_OK")
+                QUIT_ACTION
+            }
+        }
+    }
+}'''
+probe(qml, fixture, 'portapapeles.png', 'Portapapeles privado, base ficticia, confirmación y tiempo por horas verificados.')

@@ -1,0 +1,227 @@
+#!/usr/bin/python -I
+"""Pruebas Qt de la barra sin acceder a dispositivos físicos, a la sesión o a las credenciales."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))["probe"]
+
+def fixtures(conf):
+    base = conf / "modules/bar/popouts"
+    def replace(name, *pairs):
+        file = base / (name + ".qml")
+        data = file.read_text()
+        for a,b in pairs:
+            assert a in data, (name,a)
+            data = data.replace(a,b)
+        file.write_text(data)
+
+    replace('AudioPopout',('PwNode','var'),('Audio.', 'MockAudio.'))
+    replace('StreamMixer',('Audio.', 'MockAudio.'))
+    replace('Network',('Nmcli.', 'MockNet.'),('target: Nmcli', 'target: MockNet'))
+    replace('Content',('Nmcli.activeEthernet','MockNet.activeEthernet'))
+    replace('Bluetooth',('property BluetoothAdapter adapter','property var adapter'),('Bluetooth.defaultAdapter','MockBt.defaultAdapter'),
+        ('property BluetoothDevice pendingForget','property var pendingForget'),('property BluetoothDevice modelData','property var modelData'))
+    replace('Battery',('UPower.', 'MockPower.'),('PowerProfiles.','MockPower.'))
+    def singleton(name,body):
+        (conf/'services'/f"{name}.qml").write_text("pragma Singleton\nimport QtQuick\nimport Quickshell.Bluetooth\nimport Quickshell.Services.UPower\nQtObject {\n"+body+"\n}")
+    singleton("MockAudio",'''    property var sinks: [{id:1,ready:true,audio:{},description:"Monitor"}, {id:2,ready:true,audio:{},description:"USB"}]
+    property var sink: sinks[0]
+    property var source: null
+    property var sources: []
+    property real volume: 0.1
+    property bool muted: false
+    property bool sourceMuted: false
+    property real sourceVolume: 0
+    function setVolume(level) { volume = level }
+    function stream(name, input) {
+        return {ready:true, properties:{"media.class":input?"Stream/Input/Audio":"Stream/Output/Audio","application.name":name},
+            audio:{muted:false,volume:0.5}}
+    }
+    property var streams: [stream("Firefox"),stream("Firefox"),stream("Steam"),stream("Grabación",true)]
+    function getStreamName(s) {return s.properties["application.name"]}
+    function setStreamMuted(s,m) {s.audio.muted=m}
+    function setStreamVolume(s,v) {s.audio.volume=v}
+''')
+    singleton("MockNet",'''    property bool wifiEnabled:true
+    property bool scanning:false
+    property var pendingConnection:null
+    property var activeEthernet:null
+    property var ethernetDevices:[]
+    property var active:networks[0]
+    property var networks:[
+        {ssid:"Principal",bssid:"00",frequency:2437,active:true,isSecure:true,security:"WPA2",strength:12},
+        {ssid:"Invitados",bssid:"01",frequency:5180,isSecure:true,security:"WPA2",strength:99},
+        {ssid:"__proto__",bssid:"02",frequency:6190,isSecure:false,security:"",strength:70}]
+    property var wifiProfiles:[{ssid:"Principal"},{ssid:"Casa"}]
+    property var savedConnectionSsids:["Casa","Principal"]
+    function hasSavedProfile(ssid){return savedConnectionSsids.includes(ssid)}
+    property var pending
+    function disconnectFromNetwork(done){pending=done}
+''')
+    singleton("MockBt",'''    property var defaultAdapter: ({enabled:true,name:"Prueba",state:BluetoothAdapterState.Enabled,
+        discovering:false,devices:{values:[
+        {name:"Auriculares",paired:true,connected:true,deviceName:"Auriculares",icon:"audio-headphones",batteryAvailable:true,battery:0.18,pairing:false},
+        {name:"Teclado",paired:false,connected:false,deviceName:"Teclado",icon:"input-keyboard",pairing:false}
+    ]}})
+''')
+    singleton("MockPower",'''    property var displayDevice: ({isLaptopBattery:true,state:UPowerDeviceState.Discharging,
+        percentage:0.53,energy:32,energyCapacity:60,changeRate:-13.8,timeToEmpty:3645})
+    property var devices: ({values:[{ready:true,isPresent:true,isLaptopBattery:true,powerSupply:true,
+        healthSupported:true,healthPercentage:0.87,energy:32,energyCapacity:60}]})
+    property bool onBattery:true
+    property int profile:PowerProfile.Balanced
+    property bool hasPerformanceProfile:true
+    property int degradationReason:PerformanceDegradationReason.None
+''')
+
+source=r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import Quickshell.Services.UPower
+import qs.services
+import qs.modules.bar.popouts as P
+
+ShellRoot {
+    Window {
+        visible:true
+        width:1200; height:940
+        P.PopoutState {id:state; hasCurrent:true; currentName:"audio"}
+        P.Content {id:panel; popouts:state; x:12;y:10}
+        Item {
+            id:box; x:500;width:680;height:800
+            P.ClipWrapper {id:clip;screen:Quickshell.screens[0];borderThickness:4}
+        }
+        TestCase {id:test; name:"Controles"; when:windowShown; function test_scene() {}}
+        FrameAnimation {
+            running: runner.track
+            onTriggered: {
+                if (clip.offsetScale>0 && clip.offsetScale<1) runner.frames++;
+                if (clip.offsetScale<0 || clip.offsetScale>1 || clip.width<0 || clip.x<0 ||
+                    clip.x + clip.width>box.width+1 || clip.y<0 || clip.y + clip.height>box.height+1)
+                    runner.require(false, "máscara fuera de los límites");
+            }
+        }
+        Timer {
+            id:runner
+            property bool track
+            property int frames
+            property int step
+            property var list
+            function require(ok,label){if(!ok) { console.error("FALLO",step,label); stop();Qt.quit(); }}
+            function find(name){const c=test.findChild(panel.current,name);require(!!c,"Falta "+name);return c}
+            running:true;repeat:true;interval:265
+            onTriggered:{
+                if (!Motion.ready) return;
+                switch(step){
+                case 0:
+                    GlobalConfig.services.maxVolume=1.5;
+                    find("audio-output-slider").interaction(.8);
+                    require(Math.abs(MockAudio.volume-1.2)<.01, "volumen normalizado");
+                    list=find("audio-mixer-list");
+                    require(list.count===0,"sin filas de mezclador antes de abrir");
+                    find("audio-mixer-toggle").Accessible.pressAction();
+                    break;
+                case 1:
+                    require(list.count===2 && list.height>0 && panel.height<830,"dos aplicaciones y sin micrófono");
+                    const group=list.itemAtIndex(0);
+                    require(group.streams.length===2,"dos pestañas agrupadas");
+                    group.moved(.38);
+                    group.muteRequested(true);
+                    require(MockAudio.streams[0].audio.volume===.38 && MockAudio.streams[1].audio.muted &&
+                       !MockAudio.streams[2].audio.muted && MockAudio.streams[3].audio.volume===.5,"actualización aislada");
+                    find("audio-output").toggleDevices();
+                    require(!list.enabled,"exclusión de selectores");
+                    break;
+                case 2:
+                    require(!list.count,"liberar mezclador cerrado");
+                    state.currentName="network";
+                    break;
+                case 3:
+                    require(panel.current.names.join(",")==="Principal,Invitados,__proto__","prioridad y SSID arbitrario");
+                    require(panel.current.band(2417)==="2,4 GHz" && panel.current.band(5190)==="5 GHz" && panel.current.band(6290)==="6 GHz","bandas");
+                    find("network-saved-filter").clicked();
+                    list=find("network-wireless-list");
+                    break;
+                case 4:
+                    require(list.count===2 && list.itemAtIndex(1)?.disabled,"perfil guardado fuera de alcance");
+                    list.itemAtIndex(0).action();
+                    require(panel.current.wifiBusy,"evitar desconexiones repetidas");
+                    panel.current.view="ethernet";
+                    MockNet.pending({success:false});
+                    require(!panel.current.wifiBusy && !!panel.current.notice,"liberar operación sin delegado");
+                    panel.current.view="wireless";
+                    panel.current.savedOnly=false;
+                    break;
+                case 5:
+                    list.itemAtIndex(1).action();
+                    require(state.currentName==="wirelesspassword" && state.passwordNetwork?.ssid==="Invitados","solicitud de clave");
+                    panel.current.closeDialog();
+                    require(!state.passwordNetwork,"limpiar al volver");
+                    state.currentName="bluetooth";
+                    break;
+                case 6:
+                    require(panel.current.pairedCount===1,"vinculados");
+                    find("bt-paired-filter").clicked();
+                    require(panel.current.pairedOnly,"filtro BT");
+                    MockBt.defaultAdapter=null;
+                    require(!panel.current.pairedOnly,"desconexión de adaptador");
+                    state.currentName="battery";
+                    break;
+                case 7:
+                    require(find("battery-power").value==="13,8 W" && find("battery-health").value==="87 %","potencia y salud");
+                    require(find("battery-energy").value==="32,0 / 60,0 Wh","capacidad");
+                    require(panel.current.formatSeconds(40)==="menos de un minuto","duración corta");
+                    MockPower.devices=({values:[]});
+                    require(!find("battery-health").visible,"ocultar salud sin datos");
+                    MockPower.degradationReason=PerformanceDegradationReason.HighTemperature;
+                    Motion.savedProfile="instant";
+                    EdgeSettings.profiles={"*":{right:true}};
+                    clip.content.currentName="battery";
+                    clip.content.hasCurrent=true;
+                    break;
+                case 8:
+                    require(clip.content.onRight && clip.width>100 && Math.abs(clip.x+clip.width-box.width)<1, "anclaje derecho");
+                    require(panel.height>200 && panel.height<800,"panel ajustado");
+                    EdgeSettings.profiles={"*":{right:false}};
+                    require(clip.x===0,"anclaje izquierdo");
+                    clip.content.close();
+                    require(!clip.content.hasCurrent,"cierre");
+                    Motion.savedProfile="natural";
+                    EdgeSettings.profiles={"*":{right:true}};
+                    clip.content.currentName="audio";
+                    track=true;
+                    clip.content.hasCurrent=true;
+                    break;
+                case 9:
+                    require(frames>0 && clip.offsetScale===0 && clip.content.current && clip.visible,"apertura acotada");
+                    clip.content.currentName="network";
+                    interval=42;
+                    break;
+                case 10:
+                    clip.content.close();
+                    break;
+                case 11:
+                    clip.content.currentName="battery";
+                    clip.content.hasCurrent=true;
+                    interval=300;
+                    break;
+                case 12:
+                    require(clip.offsetScale===0 && clip.content.currentName==="battery" && clip.content.current && clip.visible,"inversión y cambio de destino");
+                    clip.content.close();
+                    break;
+                case 13:
+                    require(!clip.visible && !clip.content.current && !clip.content.content.active,"sin zona invisible");
+                    console.info("OK_DESPLEGABLES"); stop(); Qt.quit();return;
+                }
+                ++step;
+            }
+        }
+    }
+}'''
+out = probe(source, "OK_DESPLEGABLES", fixtures)
+if any(msg in out for msg in ("Unable to assign","Internal error","Cannot read property","is not a function","QML Layout:","Detected anchors on an item")):
+    raise SystemExit(out)
+print("Qt · volumen, multisesión, perfiles Wi-Fi, Bluetooth, energía, encaje de bordes y cierre verificados.")

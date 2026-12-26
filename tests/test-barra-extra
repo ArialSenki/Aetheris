@@ -1,0 +1,165 @@
+#!/usr/bin/python -I
+"""Carga la barra en Qt sin compositor, sin bus D-Bus y sin usar la sesión gráfica."""
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+BASE = Path(__file__).resolve().parents[1]
+QML = Path(sys.argv[1]) if len(sys.argv) > 1 else BASE/'stage/lib/qt6/qml'
+PROBE = """import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.components
+import qs.modules.bar
+import qs.modules.bar.popouts as P
+ShellRoot {
+    id: root
+    ScreenState { id: state; modelData: Quickshell.screens[0] }
+    P.Wrapper { id: pop; screen: state.modelData; offsetScale: 1 }
+    Bar {
+        id: bar
+        width: 60
+        height: 1080
+        screen: state.modelData
+        fullscreen: false
+        screenState: state
+        popouts: pop
+    }
+    function require(ok, label) {
+        if (!ok) console.error("FALLO", label)
+    }
+    function entry(name) {
+        return bar.children.find(c => c.entryId === name)
+    }
+    Timer {
+        interval: 800
+        running: true
+        onTriggered: {
+            const clients = [{lastIpcObject: {address: "0xa", focusHistoryID: 2}},
+                             {lastIpcObject: {address: "0xb", focusHistoryID: 1}},
+                             {lastIpcObject: {address: "0xc", hidden: true, focusHistoryID: 0}}]
+            const ws = {toplevels: {values: clients}, lastIpcObject: {}}
+            const foreign = {workspace: {name: "otro"}}
+            root.require(pop.windowForWorkspace(ws, foreign) === clients[1], "prioridad y monitor")
+            ws.lastIpcObject.lastwindow = "0xa"
+            root.require(pop.windowForWorkspace(ws, foreign) === clients[0], "última ventana local")
+            const focused = {workspace: ws}
+            root.require(pop.windowForWorkspace(ws, focused) === focused, "primer plano")
+            root.require(!pop.windowForWorkspace({toplevels: {values: []}}, foreign), "escritorio vacío")
+            const clock = root.entry("clock")
+            const logo = root.entry("logo")
+            const status = root.entry("statusIcons")
+            const tray = root.entry("tray")
+            logo.item.toggleLauncher()
+            root.require(state.launcher, "lanzador")
+            logo.item.toggleLauncher()
+            clock.item.toggleDashboard()
+            root.require(state.dashboard, "panel")
+            clock.item.toggleDashboard()
+            root.require(!state.launcher && !state.dashboard, "cerrar panel y lanzador")
+            root.require(!tray.height, "bandeja vacía")
+            const icons = Array.from(status.item.items.children).filter(i => i.name && i.height > 0)
+            root.require(icons.length >= 2, "indicadores")
+            for (const icon of icons) {
+                const y = icon.mapToItem(bar, 0, icon.height / 2).y
+                root.require(bar.nearestIcon(status.item.items, y) === icon, "centro del icono")
+                bar.checkPopout(y)
+                root.require(pop.currentName === icon.name && pop.anchorItem === icon && pop.hasCurrent, "selección "+icon.name)
+                root.require(Math.abs(pop.currentCenter-y)<1, "anclaje "+icon.name)
+            }
+            bar.checkPopout(clock.y + clock.height / 2)
+            root.require(!pop.hasCurrent, "cierre al pasar al reloj")
+            GlobalConfig.bar.popouts.statusIcons = false
+            const first = icons[0]
+            const y = first.mapToItem(bar, 0, first.height / 2).y
+            bar.checkPopout(y)
+            root.require(!pop.hasCurrent, "ignorar movimiento con apertura manual")
+            root.require(first.action.parent === first && first.action.width === status.item.width, "zona de clic")
+            first.action.clicked(null)
+            root.require(pop.anchorItem === first && pop.hasCurrent, "apertura manual")
+            bar.checkPopout(y)
+            root.require(pop.hasCurrent, "conservar menú al cruzar el icono")
+            pop.close()
+            const wsBar = root.entry("workspaces").item
+            root.require(wsBar.wsAddresses.join(",") === "1,2,3,4,5", "escritorios vacíos")
+            root.require(root.entry("power").y + root.entry("power").height <= bar.height, "altura de barra")
+            root.require(root.entry("activeWindow").item.maxHeight >= 0, "ancho del título")
+            console.info("OK_BARRA")
+            Qt.quit()
+        }
+    }
+}
+"""
+
+def probe(source, expected, prepare=None):
+    if not (QML / 'Caelestia/qmldir').exists():
+        sys.exit(f"No se encontró el módulo de Aetheris en {QML}")
+    with tempfile.TemporaryDirectory(prefix="extra-barra-") as directory:
+        tmp = Path(directory)
+        runtime = tmp/'runtime'
+        runtime.mkdir(mode=0o700)
+        conf = tmp/'qml'
+        for folder in ('assets','components','daemons','modules','services','utils'):
+            shutil.copytree(BASE/'shell'/folder,conf/folder)
+        # El backend offscreen carece de superficies de notificaciones.
+        notifications = conf/'services/NotifData.qml'
+        notifications.write_text(notifications.read_text().replace('PanelWindow {','Rectangle {').replace('mask: Region {}',''))
+        display = conf/'modules/nexus/pages/DisplayPage.qml'
+        display.write_text(display.read_text().replace('PanelWindow {','FloatingWindow {'))
+        if prepare:
+            prepare(conf)
+        (conf/'shell.qml').write_text(source)
+        env = dict(USER="prueba", SHELL="/bin/bash", PATH=directory, HOME=directory, TMPDIR=directory,
+                   XDG_RUNTIME_DIR=str(runtime), XDG_CONFIG_HOME=directory+'/config',
+                   XDG_CACHE_HOME=directory+'/cache', XDG_DATA_HOME=directory+'/data',
+                   XDG_STATE_HOME=directory+'/state', QML_IMPORT_PATH=str(QML.resolve()),
+                   QML2_IMPORT_PATH=str(QML.resolve()), LANG='es_ES.UTF-8', LC_ALL='es_ES.UTF-8',
+                   QT_QPA_PLATFORM='offscreen', QT_QUICK_BACKEND='software', DISPLAY='',
+                   WAYLAND_DISPLAY='missing', HYPRLAND_INSTANCE_SIGNATURE='',
+                   DBUS_SYSTEM_BUS_ADDRESS='unix:path='+directory+'/none',
+                   DBUS_SESSION_BUS_ADDRESS='unix:path='+directory+'/none')
+        for command in ('aetheris','nmcli','brightnessctl','hyprctl','ddcutil'):
+            (tmp/command).symlink_to('/usr/bin/false')
+        result = subprocess.run(['/usr/bin/qs','-p',conf/'shell.qml'], env=env, stdout=subprocess.PIPE,
+                                stderr=subprocess.STDOUT, text=True, timeout=15)
+        errors = ('FALLO', 'ERROR', 'TypeError:', 'ReferenceError:', 'SyntaxError:', 'Binding loop', 'Cannot assign')
+        if result.returncode or expected not in result.stdout or any(e in result.stdout for e in errors):
+            sys.exit(result.stdout)
+        return result.stdout
+
+# Dos procesos pueden anunciar exactamente el mismo id de bandeja.
+def mock_tray(conf):
+    base=conf/'modules/bar'
+    file=base/'components/Tray.qml'
+    file.write_text(file.read_text().replace('values: SystemTray.items.values.filter(i => i.status !== Status.Passive && !GlobalConfig.bar.tray.hiddenIcons.includes(i.id))','values: [one, two]').replace('    property bool expanded','''    QtObject {id: one; property string id: "shared"; property bool hasMenu: true; property string title: "uno"; property string icon:""}
+    QtObject {id: two; property string id: "shared"; property bool hasMenu: true; property string title: "dos"; property string icon:""}
+    property bool expanded'''))
+    file=base/'components/TrayItem.qml'
+    file.write_text(file.read_text().replace('required property SystemTrayItem modelData','required property var modelData'))
+    file=base/'popouts/Content.qml'
+    file.write_text(file.read_text().replace('required property SystemTrayItem modelData','required property var modelData').replace('trayItem: trayMenu.modelData.menu','trayItem: null'))
+TRAY_PROBE = PROBE.replace('root.require(!tray.height, "bandeja vacía")','''root.require(tray.height>0, "bandeja")
+            for (const i of [0,1,0]) {
+                const child = tray.item.items.itemAt(i)
+                child.activate(Qt.RightButton)
+                root.require(pop.anchorItem===child && pop.trayItem===child.modelData && pop.hasCurrent, "right")
+                bar.checkPopout(child.mapToItem(bar,0,child.height/2).y)
+                root.require(pop.anchorItem===child && pop.trayItem===child.modelData && pop.hasCurrent, "hover")
+            }
+            GlobalConfig.bar.popouts.tray = false
+            GlobalConfig.bar.tray.compact = true
+            bar.checkPopout(tray.y + tray.height/2)
+            root.require(tray.item.expanded, "compact")
+            bar.closeTray()
+            root.require(!tray.item.expanded && !tray.item.layout.enabled, "compact closed")
+''')
+
+if __name__ == '__main__':
+    probe(PROBE, "OK_BARRA")
+    probe(TRAY_PROBE, "OK_BARRA", mock_tray)
+    print("Barra verificada en Qt aislado. Foco por pantalla, panel, lanzador, indicadores, bandeja y geometría correctos.")

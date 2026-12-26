@@ -1,0 +1,225 @@
+#!/usr/bin/python -I
+"""Prueba las transiciones Qt con bandeja y nodos de sonido simulados, sin sesión."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name("test-barra-extra")))["probe"]
+
+def fixtures(conf):
+    base = conf / "modules/bar/popouts"
+    # En la copia sustituimos las fronteras de IPC, no los controles ni las animaciones.
+    motion = conf / "services/Motion.qml"
+    motion.write_text(motion.read_text().replace("RuntimeState.gameMode", "root.simulatingGame")
+        .replace("    id: root", "    id: root\n    property bool simulatingGame"))
+    tray = base / "TrayMenu.qml"
+    text = tray.read_text().replace("QsMenuHandle", "QtObject").replace("QsMenuEntry modelData", "var modelData")
+    start = text.index("        QsMenuOpener {")
+    end = text.index("        }", start) + len("        }")
+    text = text[:start] + """        QtObject {
+            id: menuOpener
+            readonly property var children: ({values: menu.handle?.entries ?? []})
+        }""" + text[end:]
+    tray.write_text(text.replace("model: menuOpener.children\n", "model: menuOpener.children.values\n")
+        .replace("id: item\n", 'id: item\n                        objectName: "tray-entry"\n'))
+    audio = base / "AudioPopout.qml"
+    text = audio.read_text().replace("PwNode", "var").replace("Audio.", "fake.")
+    audio.write_text(text.replace("    id: root\n", """    id: root
+    property alias outputs: fake.sinks
+    QtObject {
+        id: fake
+        property var sinks: Array.from({length:16}, (_,i) => ({id:i, ready:true, audio:{}, description:"Salida "+i}))
+        property var sources: sinks.slice(0,3)
+        property var sink: sinks[sinks.length - 1]
+        property var source: sources[0]
+        property real volume: 0.3
+        property real sourceVolume: 0.6
+        property bool muted: false
+        property bool sourceMuted: false
+        function setAudioSink(d) { sink=d }
+        function setAudioSource(d) { source=d }
+    }
+"""))
+
+source = r'''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia
+import Caelestia.Config
+import qs.services
+import qs.modules.bar.popouts as P
+import qs.modules.windowinfo as WI
+
+ShellRoot {
+    Window {
+        visible: true; width: 1150; height: 860
+        QtObject {
+            id: sub
+            property bool hasChildren: true
+            property bool enabled: true
+            property string icon: ""
+            property int buttonType: QsMenuButtonType.None
+            property bool isSeparator: false
+            property string text: "Dispositivos <ejemplo>"
+            property var entries: []
+            property int activations: 0
+            function triggered() { ++activations; }
+        }
+        QtObject { id: menuSource; property var entries: [sub] }
+        P.PopoutState { id: state; currentName: "lockstatus"; hasCurrent: true }
+        P.PopoutState { id: trayState; currentName: "traymenu"; hasCurrent: true }
+        Item {
+            id: scene; anchors.fill: parent
+            Item {
+                x: 785; y: 460; width: 355; height: 320
+                P.ClipWrapper { id: shellMenu; screen: Quickshell.screens[0]; borderThickness: 8 }
+            }
+            P.Content { id: panel; x:20; y:60; popouts: state }
+            P.TrayMenu { id: tray; x:535; y:40; popouts: trayState; trayItem: menuSource }
+            Item {
+                x:520; y:430; width:420; height:commands.implicitHeight
+                WI.Buttons { id: commands; client: ({address:"0xabc", lastIpcObject:{workspace:{id:5},floating:true}}) }
+            }
+        }
+        TestCase { id: test; name:"Popouts"; when: windowShown; function test_scene() {} }
+        FrameAnimation {
+            running: true
+            onTriggered: {
+                const view=panel.currentPopout;
+                if (tray.page?.reveal>0 && tray.page.reveal<1) sequence.menuFrames++;
+                if (view?.reveal>0 && view.reveal<1) {
+                    sequence.frames++;
+                    if (Math.abs(view.transform[0].x)>0) sequence.slides++;
+                }
+            }
+        }
+        Timer {
+            id: sequence
+            property int frames
+            property int slides
+            property int menuFrames
+            property int step
+            property var node
+            property var list
+            function require(ok,label) {
+                if (!ok) { console.error("FALLO",step,label); stop(); Qt.quit(); }
+            }
+            function click(item) {
+                require(item?.visible && item.enabled && item.width>0 && item.height>0,"control visible");
+                const point = item.mapToItem(scene,item.width/2,item.height/2);
+                test.mouseClick(scene,point.x,point.y,Qt.LeftButton);
+            }
+            function jump(name) {
+                const old=panel.currentPopout;
+                frames=0; slides=0;
+                state.currentName=name;
+                require(panel.currentPopout?.enabled && panel.current && !old.enabled, "un único destino " + name);
+            }
+            interval:260; running:true; repeat:true
+            onTriggered: {
+                if (!Motion.ready) return;
+                switch(step) {
+                case 0:
+                    menuFrames=0;
+                    require(tray.depth===1 && tray.width>0 && tray.height>=34,"medidas iniciales");
+                    click(test.findChild(tray.currentItem,"tray-entry"));
+                    require(tray.depth===2 && tray.height>0,"submenú vacío recuperable");
+                    jump("audio");
+                    break;
+                case 1:
+                    require(frames>0 && slides>0 && panel.currentPopout.reveal===1,"movimiento natural");
+                    require(menuFrames>0 && tray.page.reveal===1 && !!tray.page.title,"entrada de submenú");
+                    click(test.findChild(tray.currentItem,"trayBack"));
+                    require(tray.depth===1,"volver");
+                    node=test.findChild(panel.current,"audio-output");
+                    const input=test.findChild(panel.current,"audio-input");
+                    state.audioControl="audio";
+                    require(node.highlighted && !input.highlighted,"resaltar volumen");
+                    state.audioControl="microphone";
+                    require(!node.highlighted && input.highlighted,"resaltar micrófono sin recargar");
+                    list=test.findChild(node,"audio-output-choices");
+                    require(list.count===0,"sin filas de audio ocultas");
+                    node.toggleDevices();
+                    break;
+                case 2:
+                    require(node.highlighted && list.reveal===1 && list.count===16 && list.height>0,"selector de audio");
+                    require(list.currentIndex===15 && list.contentY>0 && list.height<list.contentHeight,"dispositivo activo visible");
+                    test.findChild(panel.current,"audio-input").toggleDevices();
+                    require(!node.expanded && !list.enabled,"exclusión de selectores");
+                    break;
+                case 3:
+                    require(list.count===0 && list.height===0,"liberar salidas");
+                    panel.current.outputs=panel.current.outputs.slice(0,1);
+                    require(!panel.current.expandedSelector, "desconexión de dispositivos");
+                    Motion.savedProfile="custom"; Motion.customTransition="fade";
+                    jump("lockstatus");
+                    break;
+                case 4:
+                    require(frames>0 && slides===0,"fundido sin desplazamiento");
+                    Motion.savedProfile="instant";
+                    jump("audio");
+                    require(panel.currentPopout.reveal===1 && !test.findChild(panel,"barPopout-lockstatus").active,"instantáneo");
+                    click(test.findChild(tray.currentItem,"tray-entry"));
+                    require(tray.depth===2 && tray.page.reveal===1,"submenú inmediato");
+                    trayState.hasCurrent=false; trayState.hasCurrent=true;
+                    require(tray.depth===1,"restablecer nivel al reabrir");
+                    Motion.savedProfile="fluid";
+                    for(let n=0;n<40;++n) jump(n%2 ? "audio":"lockstatus");
+                    break;
+                case 5:
+                    require(panel.currentPopout.reveal===1 && !test.findChild(panel,"barPopout-lockstatus").active,"último panel en ráfaga");
+                    state.passwordNetwork={ssid:"prueba",bssid:"00"};
+                    jump("wirelesspassword");
+                    break;
+                case 6:
+                    require(panel.current.shouldBeVisible,"contraseña visible");
+                    state.hasCurrent=false;
+                    require(!panel.current.shouldBeVisible && !state.passwordNetwork,"limpieza al cerrar");
+                    click(test.findChild(commands,"workspaceToggle"));
+                    break;
+                case 7:
+                    require(commands.enabled && commands.moveToWsExpanded,"espacios de trabajo");
+                    commands.client=null;
+                    require(!commands.enabled && !commands.moveToWsExpanded,"desactivar al perder cliente");
+                    Motion.savedProfile="instant";
+                    sub.hasChildren=false;
+                    click(test.findChild(tray.currentItem,"tray-entry"));
+                    require(!trayState.hasCurrent && sub.activations===1,"acción de bandeja una sola vez");
+                    shellMenu.content.currentName="lockstatus";
+                    shellMenu.content.hasCurrent=true;
+                    require(shellMenu.content.current && shellMenu.content.content.reveal===1, "abrir menú instantáneo");
+                    shellMenu.content.close();
+                    require(!shellMenu.content.content.active && !shellMenu.content.current,"liberar contenedor");
+                    Motion.savedProfile="natural";
+                    for(let n=0;n<12;++n) {
+                        shellMenu.content.hasCurrent=true;
+                        shellMenu.content.currentName=n%2 ? "audio":"lockstatus";
+                        shellMenu.content.close();
+                    }
+                    shellMenu.content.hasCurrent=true;
+                    break;
+                case 8:
+                    require(shellMenu.content.current && shellMenu.content.content.reveal===1 && shellMenu.y>=0,"reapertura al cambiar rápido");
+                    shellMenu.content.close();
+                    break;
+                case 9:
+                    require(!shellMenu.content.content.active && !shellMenu.content.current,"soltar menú al terminar fundido");
+                    Motion.simulatingGame=true;
+                    state.hasCurrent=true;
+                    jump("audio");
+                    require(Motion.gameReduced && Motion.transition==="fade","modo juego simulado");
+                    break;
+                case 10:
+                    require(slides===0 && panel.currentPopout.reveal===1,"sin desplazamiento al jugar");
+                    Motion.simulatingGame=false;
+                    console.info("OK_POPOUTS"); stop(); Qt.quit(); return;
+                }
+                ++step;
+            }
+        }
+    }
+}'''
+out = probe(source, "OK_POPOUTS", fixtures)
+if any(msg in out for msg in ("Unable to assign", "Internal error", "Cannot read property", "is not a function")):
+    raise SystemExit(out)
+print("Qt · bandeja, submenú vacío, audio, cambios rápidos, perfiles de movimiento y limpieza verificados.")

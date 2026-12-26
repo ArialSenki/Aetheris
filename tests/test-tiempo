@@ -1,0 +1,43 @@
+#!/usr/bin/python -I
+"""Prueba las búsquedas de ciudades sin hacer peticiones externas."""
+import os,runpy
+from pathlib import Path
+os.chdir(Path(__file__).resolve().parents[1])
+source=Path('shell/services/Weather.qml').read_text()
+method=source[source.index('    function fetchCoordsFromCity('):source.index('    function fetchWeatherData(')].replace('Requests.get','fake.get')
+g=runpy.run_path('tests/test-ui')['probe'].__globals__
+g['PROBE']=g['PROBE'].replace('ShellRoot {','''ShellRoot {
+    QtObject {
+        id: fake
+        property int locationRevision: 0
+        property string lastSearch
+        property double nextSearch: 0
+        property var calls: []
+        property string city
+        property string loc
+        property var cc
+        property var forecast: []
+        property var hourlyForecast: []
+        function fixCityName(name) {return name}
+        function get(url,cb) {calls.push(cb)}
+''' + method + '''
+        Component.onCompleted: {
+            fetchCoordsFromCity("City1")
+            fetchCoordsFromCity("City1")
+            if(calls.length !== 1) console.error("ERROR duplicate")
+            calls.shift()("{}")
+            if(calls.length || loc) console.error("ERROR retry")
+            fetchCoordsFromCity("City2")
+            locationRevision++
+            calls.shift()(JSON.stringify({results:[{name:"Dos",latitude:3,longitude:10}]}))
+            if(loc)console.error("ERROR late reply")
+            fetchCoordsFromCity("City3")
+            calls.shift()("bad data")
+            fetchCoordsFromCity("City4")
+            calls.shift()(JSON.stringify({results:[{name:"Cuatro",latitude:0,longitude:-1}]}))
+            if(loc !== "0,-1" || city!=="Cuatro")console.error("ERROR coords")
+        }
+    }
+''')
+g['probe'](Path('shell').resolve(),[Path('stage/lib/qt6/qml').resolve()],None)
+print('Tiempo correcto con respuestas vacías, duplicadas, tardías y no válidas.')

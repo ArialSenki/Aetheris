@@ -1,0 +1,232 @@
+#!/usr/bin/python -I
+"""Gestos y transiciones de paneles con dispositivos simulados y sin sesión gráfica."""
+from pathlib import Path
+import runpy
+
+probe = runpy.run_path(str(Path(__file__).with_name('test-barra-extra')))['probe']
+
+def setup(conf):
+    (conf.parent/'state/aetheris').mkdir(parents=True)
+    (conf.parent/'pidof').symlink_to('/usr/bin/false')
+    (conf.parent/'config/aetheris').mkdir(parents=True)
+
+    def replace(name, before, after):
+        path = conf / (name + '.qml')
+        src = path.read_text()
+        assert src.count(before) == 1, (name, before)
+        path.write_text(src.replace(before, after))
+
+    (conf/'services/Audio.qml').write_text("""pragma Singleton
+import QtQuick
+import Quickshell
+Singleton {
+    property var source: null
+    property bool sourceMuted: false
+    property var cava: null
+    property var beatTracker: ({bpm: 120})
+}
+""")
+    # Offscreen has no shader renderer. Preserve the viewport and its clipping.
+    replace('components/ClipRect','hideSource: true','hideSource: false')
+    replace('components/ClipRect','id: contentItem','id: contentItem; clip: true')
+    replace('services/Nmcli','    function toggleWifi(callback: var): void {',"""    property int testClicks
+    function toggleWifi(callback: var): void {
+        ++testClicks;
+        Qt.callLater(() => callback({success:false}));
+        return;""")
+    replace('services/Weather','    function reload(): void {','    function reload(): void { return;')
+    replace('services/Weather','    function fetchWeatherData(): void {','    function fetchWeatherData(): void { return;')
+    replace('modules/dashboard/dash/User','`${Paths.home}/.face`','""')
+    replace('modules/utilities/RecordingDeleteModal','if (CUtils.deleteFile(url))','if (false)')
+    replace('modules/utilities/Wrapper','required property Sidebar.Wrapper sidebar','required property var sidebar')
+    for section in ['dashboard','utilities']:
+        replace('modules/'+section+'/Wrapper','    id: root','    id: root\n    readonly property alias testLoader: content')
+    replace('modules/utilities/Content','    id: root','''    id: root
+    readonly property alias confirm: dialog
+    readonly property alias controls: layout''')
+    replace('modules/dashboard/Tabs','    id: root','    id: root\n    readonly property alias testBar: bar')
+    replace('modules/dashboard/Content','    id: root','''    id: root
+    property int loads
+    readonly property alias testTabs: tabs
+    readonly property alias area: view
+    readonly property bool inMotion: slide.running || pageFade.running
+    readonly property int loaded: Array.from({length:repeater.count}, (_,i) => repeater.itemAt(i)?.children?.[0]?.active).filter(Boolean).length
+    readonly property bool aligned: !!view.currentItem && Math.abs(view.contentX-view.currentItem.x) < 1''')
+    replace('modules/dashboard/Content','                            id: pane','                            id: pane\n                            onLoaded: ++root.loads')
+
+source = '''import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.dashboard as Dash
+import qs.modules.utilities as Utilities
+
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0]; dashboardTab: 3 }
+    Window {
+        visible: true; width: 1720; height: 900
+        Item {
+            id: scene; anchors.fill: parent
+            Dash.Wrapper { id: dash; screenState: state; anchors.top: parent.top }
+            Utilities.Wrapper {
+                id: tools; screenState: state; popouts: null
+                anchors.bottom: parent.bottom; anchors.right: parent.right
+                horizontalStretch: 1
+                sidebar: QtObject { property bool shouldBeActive: false; property real width: 412; property real offsetScale: 1 }
+            }
+        }
+        TestCase { id: qt; name: "Panel"; when: windowShown; function test_ready() {} }
+        Timer {
+            id: run
+            property int step
+            property int before
+            property int attempts
+            property bool shortDragChecked
+            readonly property var page: dash.testLoader.item
+            readonly property var card: tools.testLoader.item
+            readonly property string fake: Quickshell.env("HOME") + "/inexistente #1.mp4"
+            interval: 110; repeat: true; running: true
+            function verify(ok, msg) {
+                if (!ok) {
+                    console.error("FALLO",step,msg, state.dashboardTab,page?.currentPanel,page?.loads,page?.loaded,page?.area.contentX,page?.area.currentItem?.x)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            function settled(index) {
+                return page && !page.inMotion && page.aligned && page.loaded === 1 && page.area.currentIndex === index
+                    && page.testTabs.testBar.currentIndex === index && state.dashboardTab === index
+            }
+            function drag(fraction) {
+                const view = page.area
+                const pt = view.mapToItem(scene, fraction > 0 ? 50 : view.width-50, 35)
+                const length = view.width*fraction
+                qt.mousePress(scene,pt.x,pt.y)
+                for(let i=1;i<=8;i++)
+                    qt.mouseMove(scene,pt.x+length*i/8,pt.y,5,Qt.LeftButton)
+                qt.mouseRelease(scene,pt.x+length,pt.y)
+            }
+            onTriggered: {
+                if (++attempts > 76) { verify(false,"tiempo de espera"); return }
+                switch(step) {
+                case 0:
+                    if (!Motion.ready) return
+                    Motion.savedProfile="natural"
+                    state.dashboard=true
+                    state.utilities=true
+                    break
+                case 1:
+                    if (!card || !settled(3) || dash.opacity < 0.99) return
+                    verify(page.currentPanel==="cloud" && page.loads===1,"restaurar sin pasar por Inicio")
+                    const quick=qt.findChild(card,"utilitiesQuickToggles")
+                    quick.changeWifi()
+                    quick.changeWifi()
+                    verify(Nmcli.testClicks===1 && quick.changingWifi,"bloquear pulsaciones repetidas de Wi-Fi simulado")
+                    before=page.loads
+                    for(let i=0;i<120;i++) state.dashboardTab = (119-i)%4
+                    break
+                case 2:
+                    if (!settled(0)) return
+                    verify(page.loads===before+1,"las pestañas intermedias no se crean")
+                    verify(!!qt.findChild(card,"utilitiesQuickToggles").wifiError,"mostrar error del adaptador simulado")
+                    before=page.loads
+                    state.dashboardTab=1
+                    break
+                case 3:
+                    if (!settled(1)) return
+                    verify(page.loads===before+1,"no reconstruir la página saliente")
+                    state.dashboardTab=3
+                    break
+                case 4:
+                    if (!settled(3)) return
+                    if (!shortDragChecked) {
+                        shortDragChecked=true
+                        drag(0.075)
+                        return
+                    }
+                    drag(0.65)
+                    break
+                case 5: {
+                    if (!settled(2)) return
+                    const button=page.testTabs.testBar.itemAt(2)
+                    const pt=button.mapToItem(scene,button.width/2,button.height/2)
+                    qt.mouseWheel(scene,pt.x,pt.y,0,120)
+                    break
+                }
+                case 6:
+                    if (!settled(1)) return
+                    page.testTabs.testBar.itemAt(1).forceActiveFocus()
+                    qt.keyClick(Qt.Key_End)
+                    break
+                case 7:
+                    if (!settled(3)) return
+                    Motion.savedProfile="custom"
+                    Motion.customTransition="fade"
+                    state.dashboardTab=2
+                    tools.props.recordingConfirmDelete=fake
+                    verify(!card.controls.enabled,"evitar acciones mientras se carga el diálogo")
+                    break
+                case 8:
+                    if (!settled(2) || !card.confirm.item) return
+                    verify(!card.controls.enabled && card.confirm.targetPath===fake,"confirmación modal")
+                    qt.findChild(card,"utilitiesQuickToggles").changeWifi()
+                    verify(Nmcli.testClicks===1,"no ejecutar la tarjeta detrás del diálogo")
+                    card.confirm.confirm(fake+"2")
+                    verify(!card.confirm.deletionFailed,"ignorar un objetivo sustituido")
+                    GlobalConfig.utilities.cards.recorder=false
+                    verify(!tools.props.recordingConfirmDelete,"cancelar al ocultar grabaciones")
+                    state.dashboard=false
+                    state.utilities=false
+                    verify(!dash.testLoader.enabled && !tools.testLoader.enabled,"no pulsar durante el cierre")
+                    if (dash.opacity > 0) verify(dash.offsetScale===0, "fundido sin desplazamiento")
+                    break
+                case 9:
+                    if (dash.testLoader.active || tools.testLoader.active) return
+                    verify(dash.offsetScale===1 && tools.offsetScale===1,"liberar los bordes al cerrar")
+                    Motion.savedProfile="instant"
+                    state.dashboard=true
+                    tools.sidebar.offsetScale=0
+                    tools.sidebar.shouldBeActive=true
+                    break
+                case 10:
+                    if (!settled(2) || !card) return
+                    verify(dash.opacity===1 && tools.width===412,"apertura instantánea y anchura de la barra lateral")
+                    tools.sidebar.shouldBeActive=false
+                    state.dashboard=false
+                    verify(!tools.testLoader.active && !dash.testLoader.active,"cierre instantáneo")
+                    Motion.savedProfile="fluid"
+                    state.dashboard=true
+                    state.utilities=true
+                    break
+                case 11:
+                    if (!settled(2) || !card) return
+                    state.dashboardTab=1
+                    break
+                case 12:
+                    state.dashboard=false
+                    state.utilities=false
+                    state.dashboardTab=3
+                    state.dashboard=true
+                    state.utilities=true
+                    break
+                case 13:
+                    if (!settled(3) || !card || tools.opacity < 0.99 || dash.opacity < 0.99) return
+                    verify(page.area.opacity===1 && page.area.outgoing===-1,"reapertura durante transición")
+                    console.info("OK_PANEL_MOVIMIENTO")
+                    stop()
+                    Qt.quit()
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}'''
+if __name__ == '__main__':
+    out = probe(source,'OK_PANEL_MOVIMIENTO',setup)
+    if 'Unable to assign' in out or 'Cannot set activeFocusOnTab' in out:
+        raise SystemExit(out)
+    print('Paneles · ráfaga de 120 cambios, gestos, selección, teclado, cierres y confirmación de grabación verificados en Qt aislado.')

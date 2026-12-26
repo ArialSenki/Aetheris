@@ -1,0 +1,226 @@
+#!/usr/bin/python -I
+"""Pruebas de equipo y calendario en una instancia Qt sin sesión ni bus."""
+from pathlib import Path
+import runpy
+
+root=Path(__file__).resolve().parents[1]
+suite=runpy.run_path(str(root/'tests/test-panel-movimiento'))
+service=runpy.run_path(str(root/'shell/modules/dashboard/performance/equipo.py'))
+assert service['present_ids']("0-3,6-15")==[0,1,2,3,*range(6,16)]
+assert service['snapshot']([])=={}
+source="""import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.dashboard as Dash
+
+ShellRoot {
+    Window {
+        visible: true; width: 1400; height: 980
+        color: "#17131f"
+        Dash.Performance { id: panel; anchors.horizontalCenter: parent.horizontalCenter }
+        TestCase { id: qt; name: "Equipo"; when: windowShown; function test_ready() {} }
+        Timer {
+            property int step
+            property int count
+            interval: 170; repeat: true; running: true
+            function verify(ok,msg) {
+                if (!ok) {
+                    console.error("FALLO",step,msg)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            onTriggered: {
+                if (++count > 35) { verify(false,"tiempo de espera"); return }
+                const toggle=qt.findChild(panel,"dashboardDeviceDetails")
+                switch(step) {
+                case 0:
+                    if (!Motion.ready) return
+                    verify(toggle && !panel.details,"panel cerrado")
+                    qt.mouseClick(toggle)
+                    break
+                case 1:
+                    if (!panel.details?.cpu?.threads?.length) return
+                    verify(panel.details.polling && panel.details.cpu.present===16 && panel.details.cpu.online===14,"hilos disponibles")
+                    verify(panel.details.usage({id:0,ticks:[100,40]},{id:0,ticks:[200,60]})===0.8,"carga")
+                    verify(panel.details.usage({id:0,ticks:[100,40]},{id:1,ticks:[200,60]})===-1,"identidad")
+                    verify(panel.details.usage(null,{id:1,ticks:[200,60]})===-1,"muestra inicial")
+                    verify(panel.details.usage({id:0,ticks:[100,40]},{id:0,ticks:null})===-1,"hilo desconectado")
+                    verify(panel.details.width>700 && panel.details.height>150,"geometría")
+                    console.info("GEOMETRIA", panel.width,panel.height,panel.details.width,panel.details.height)
+                    panel.selected=false
+                    break
+                case 2:
+                    verify(!panel.details.polling,"parar muestreo al salir")
+                    panel.selected=true
+                    panel.availableHeight=420
+                    break
+                case 3:
+                    verify(panel.height===420,"altura acotada")
+                    qt.mouseClick(toggle)
+                    break
+                case 4:
+                    verify(!panel.details,"desmontar panel")
+                    console.info("OK_EQUIPO")
+                    stop()
+                    Qt.quit()
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}"""
+def prepare(conf):
+    suite["setup"](conf)
+    f=conf/'modules/dashboard/performance/equipo.py'
+    f.write_text('''import json
+print(json.dumps({"cpu":{"online":14,"present":16,"khz":3400000,"threads":[{"id":i,"khz":3400000,"ticks":[400,200] if i not in (4,5) else None} for i in range(16)]},"memory":{"available":20222844,"swap":8388608,"swapUsed":0},"nvidia":{"driver":"620.0","utilization.gpu":14,"temperature.gpu":48.5,"memory.used":1024,"memory.total":8192,"power.draw":14.1,"clocks.current.graphics":1400}}))
+''')
+if __name__=="__main__":
+    out=suite["probe"](source,"OK_EQUIPO",prepare)
+    if any(msg in out for msg in ("Unable to assign","Required property","Cannot set", "Detected anchors", "recursive rearrange", "is not a function")):
+        raise SystemExit(out)
+    print("Rendimiento · hilos activos e inactivos, geometría, pausa y expansión correctos.")
+calendar="""import Castellano 1.0
+import QtQuick
+import QtTest
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.services
+import qs.modules.dashboard as Dash
+import qs.modules.dashboard.dash
+ShellRoot {
+    ScreenState { id: state; modelData: Quickshell.screens[0]; dashboardDate: new Date(2028,1,1); dashboardTab:0 }
+    Window {
+        visible: true; width: 1400; height: 980
+        color: "#17131f"
+        Dash.Wrapper {
+            id: panel
+            anchors.top: parent.top
+            property bool requested
+            screenState: state
+            onEditingRequested: requested=true
+        }
+        TestCase { id: qt; name: "Agenda"; when: windowShown; function test_ready() {} }
+        Timer {
+            property int step
+            property int count
+            interval: 180; repeat:true; running:true
+            function verify(ok,msg) {
+                if (!ok) {
+                    console.error("FALLO",step,msg)
+                    stop()
+                    Qt.quit()
+                }
+            }
+            onTriggered: {
+                if (++count>50) {verify(false,"tiempo de espera");return}
+                const calendar=qt.findChild(panel,"dashboardCalendar")
+                const day=qt.findChild(panel,"calendarDay-2028-02-29")
+                const agenda=qt.findChild(panel,"dashboardAgenda")
+                const title=qt.findChild(panel,"agendaTitle")
+                const time=qt.findChild(panel,"agendaTime")
+                const save=qt.findChild(panel,"saveEvent")
+                if(LocalEvents.saving) return
+                switch(step) {
+                case 0:
+                    if(!Motion.ready) return
+                    Motion.savedProfile="instant"
+                    state.dashboard=true
+                    break
+                case 1:
+                    if(!day || !calendar || !calendar.enabled || !LocalEvents.available) return
+                    verify(LocalEvents.dateKey(new Date(2028,1,29))==="2028-02-29","fecha local")
+                    qt.mouseClick(day)
+                    break
+                case 2:
+                    verify(panel.requested && agenda && title && time && save,"activar agenda")
+                    verify(agenda.week(new Date(2027,0,1))===53 && agenda.week(new Date(2027,0,4))===1,"semana ISO")
+                    verify(title.activeFocus,"foco de teclado")
+                    title.text="Reunión de prueba"
+                    time.text="25:10"
+                    verify(save.disabled,"hora inválida")
+                    time.text="09:30"
+                    qt.mouseClick(save)
+                    break
+                case 3:
+                    verify(day.entries===1 && agenda.events[0].title==="Reunión de prueba","evento y marca")
+                    agenda.edit(agenda.events[0])
+                    title.text="Prueba de edición"
+                    agenda.selectDate(new Date(2028,2,1))
+                    verify(agenda.blocked && agenda.day.getDate()===29,"proteger borrador")
+                    agenda.commit()
+                    break
+                case 4:
+                    verify(agenda.events.length===1 && agenda.events[0].title==="Prueba de edición","edición atómica")
+                    verify(LocalEvents.save(agenda.day,null,{title:"Todo el día",time:""}),"crear sin hora")
+                    break
+                case 5:
+                    verify(agenda.events[0].time==="" && day.entries===2,"orden")
+                    verify(LocalEvents.save(agenda.day,agenda.events[0],null),"eliminar")
+                    break
+                case 6:
+                    verify(day.entries===1 && agenda.events.length===1,"actualizar marca")
+                    agenda.cancel()
+                    break
+                case 7:
+                    verify(!agenda && calendar,"cerrar agenda")
+                    calendar.forceActiveFocus()
+                    qt.keyClick(Qt.Key_Right)
+                    break
+                case 8:
+                    verify(calendar.currMonth===2 && calendar.animOpacity===1,"teclado sin transición")
+                    qt.keyClick(Qt.Key_Left)
+                    break
+                case 9:
+                    if(!day) return
+                    day.takeFocus()
+                    qt.keyClick(Qt.Key_Left)
+                    qt.keyClick(Qt.Key_Return)
+                    break
+                case 10:
+                    verify(agenda && agenda.day.getDate()===28,"navegación por día")
+                    console.info("OK_AGENDA")
+                    stop()
+                    Qt.quit()
+                    return
+                }
+                ++step
+            }
+        }
+    }
+}"""
+if __name__=="__main__":
+    out=suite["probe"](calendar,"OK_AGENDA",prepare)
+    if any(msg in out for msg in ("Unable to assign","Required property","Cannot set", "Detected anchors", "recursive rearrange", "is not a function")):
+        raise SystemExit(out)
+    print("Agenda · febrero bisiesto, semana ISO, teclado, validación, alta, edición y borrado en un perfil temporal correctos.")
+
+def damaged(conf):
+    prepare(conf)
+    (conf.parent/'config/aetheris/events.json').write_text('{"version":1,"days":{"2027-02-29":[]}}')
+
+if __name__=="__main__":
+    suite["probe"]("""import QtQuick
+import Quickshell
+import qs.modules.dashboard.dash
+ShellRoot {
+    Timer {
+        interval: 450; running:true
+        onTriggered: {
+            if (LocalEvents.issue && !LocalEvents.available && !LocalEvents.save(new Date(),null,{title:"Prueba",time:""}))
+                console.info("OK_DANADA")
+            else
+                console.error("FALLO se puede sobrescribir una agenda dañada")
+            Qt.quit()
+        }
+        Component.onCompleted: LocalEvents.events(new Date())
+    }
+}""","OK_DANADA",damaged)
+    print("Agenda · se conserva el contenido si contiene datos inválidos.")

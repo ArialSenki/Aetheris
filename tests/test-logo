@@ -1,0 +1,109 @@
+#!/usr/bin/python -I
+"""Comprueba la órbita en Qt sin usar el escritorio activo."""
+from pathlib import Path
+import runpy
+import xml.etree.ElementTree as ET
+
+base = Path(__file__).resolve().parents[1]
+assets = base/'shell/assets'
+def paths(svg):
+    return [p.attrib for p in ET.parse(svg).getroot() if 'd' in p.attrib]
+assert paths(assets/'eter.svg') == [p for name in ('veil','crescents','orbit','nova','constellation','satellite','dust0','dust1','dust2')
+                                    for p in paths(assets/'eter'/(name+'.svg'))]
+probe = runpy.run_path(str(base/'tests/test-barra-extra'))['probe']
+source = """import QtQuick
+import Quickshell
+import Caelestia.Config
+import qs.components
+import qs.modules.nexus.common
+import qs.services
+ShellRoot {
+    FloatingWindow {
+        visible: true
+        implicitWidth: 240; implicitHeight: 180
+        Logo { id: mark; width: 24; height: 24; interactive: true }
+        AnimatedLogo { x: 60 }
+        EtherMark { id: sample; visible: false; width: 128; height: width }
+        Logo { id: still; x: 175; width: 24; height: 24 }
+        Timer {
+            property int step: 0
+            interval: 200; running: true; repeat: true
+            function verify(value) {
+                if (!value) { console.error("FALLO",step); stop(); Qt.quit() }
+            }
+            onTriggered: {
+                switch (step++) {
+                case 0:
+                    // Verify forward travel, including the final wrap back to zero.
+                    let previous = [0, 0, 0]
+                    const rest=sample.pathNodes
+                    let previousSky=0
+                    let minArea=[1,1]
+                    let maxStep=0, lastNodes=rest
+                    for (let frame=1; frame<=144; ++frame) {
+                        sample.phase=frame/144
+                        const angles=[sample.orbitAngle,sample.coreAngle,sample.crescentAngle]
+                        verify(sample.pathNodes[5].x===99 && sample.pathNodes[5].y===18)
+                        const sky=sample.skyAngle+(frame===144 ? 360 : 0)
+                        verify(sky>previousSky && sky-previousSky<6)
+                        previousSky=sky
+                        const planes=[sample.outerPlane,sample.innerPlane]
+                        for (let j=0; j<planes.length; ++j) {
+                            const m=planes[j]
+                            // The projected strokes must stay open and centred.
+                            const area=m.m11*m.m22-m.m12*m.m21
+                            verify(area>0.56 && area<1.001)
+                            minArea[j]=Math.min(area,minArea[j])
+                            verify(Math.abs(64*(m.m11+m.m12)+m.m14-64)<.001)
+                            verify(Math.abs(64*(m.m21+m.m22)+m.m24-64)<.001)
+                        }
+                        sample.pathNodes.forEach((point,i)=>{
+                            const prev=lastNodes[i]
+                            maxStep=Math.max(maxStep,Math.hypot(point.x-prev.x,point.y-prev.y))
+                            if (sample.open===1) verify(Math.hypot(point.x-64,point.y-64)>55.99)
+                        })
+                        lastNodes=sample.pathNodes
+                        if (frame===72) {
+                            verify(sample.orbitAngle-sample.crescentAngle>50)
+                            verify(Math.abs(sample.pathNodes[3].x-rest[3].x)>12)
+                        }
+                        for (let i=0; i<angles.length; ++i) {
+                            const angle=angles[i]+(frame===144 ? 360 : 0)
+                            verify(angle>previous[i] && angle-previous[i]<5)
+                            previous[i]=angle
+                        }
+                    }
+                    verify(previous.every(a => a===360))
+                    verify(minArea.every(a=>a<0.7) && maxStep<3)
+                    verify(sample.pathNodes.every((n,i)=>n.x===rest[i].x && n.y===rest[i].y))
+                    GlobalConfig.general.logo="eter"
+                    mark.activated=true
+                    still.playOrbit()
+                    break
+                case 1:
+                    verify(mark.orbitProgress>0 && mark.orbitProgress<1 && still.orbitProgress===0)
+                    mark.playOrbit()
+                    break
+                case 11:
+                    verify(mark.orbitProgress===0)
+                    mark.playOrbit()
+                    break
+                case 12:
+                    verify(mark.orbitProgress>0)
+                    mark.visible=false
+                    verify(mark.orbitProgress===0)
+                    break
+                case 13:
+                    mark.visible=true
+                    Motion.savedProfile="instant"
+                    mark.playOrbit()
+                    verify(!mark.canOrbit && mark.orbitProgress===0)
+                    console.log("ORBITA_OK")
+                    Qt.quit()
+                }
+            }
+        }
+    }
+}"""
+probe(source, 'ORBITA_OK')
+print("Éter · capas, activación, reposo, ocultación y movimiento instantáneo verificados.")

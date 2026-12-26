@@ -1,0 +1,106 @@
+#!/usr/bin/python -I
+"""Recorre las pestañas de Inicio y sus transiciones sin ejecutar aplicaciones."""
+from pathlib import Path
+import runpy
+
+test = runpy.run_path(str(Path(__file__).with_name('test-inicio')))
+header = test['source'].split('        Timer {',1)[0].replace('import QtTest','import QtTest\nimport qs.modules.nexus.pages.panels as Panels')
+header = header.replace('width: 690;', 'width: 1220;').replace('anchors.centerIn: parent','anchors.verticalCenter: parent.verticalCenter; x:12')
+source=header+r'''
+        Panels.StartTabSettings { id: prefs; x:687; y:45; width:480 }
+        FrameAnimation {
+            running: true
+            onTriggered: {
+                const v = launcher.activeView;
+                if (v && v.reveal>0 && v.reveal<1) {
+                    sequence.progress++;
+                    if (Math.abs(v.travel)>0) sequence.sliding++;
+                }
+            }
+        }
+        Timer {
+            id: sequence
+            property int step: 0
+            property int progress: 0
+            property int sliding: 0
+            function require(ok, msg) { if (!ok) { console.error("FALLO",step,msg); stop(); Qt.quit(); } }
+            function click(item, name) {
+                const button=checks.findChild(item,name);
+                require(button?.enabled && button.visible,name);
+                if (!button) return;
+                const pt=button.mapToItem(scene,button.width/2,button.height/2);
+                checks.mouseClick(scene,pt.x,pt.y,Qt.LeftButton);
+            }
+            function jump(i) {
+                const old=launcher.activeView;
+                progress=sliding=0;
+                click(launcher,"startTab-"+launcher.categories[i].id);
+                require(launcher.category===i && launcher.activeView!==old && !old.enabled,"selección inmediata y única");
+            }
+            function complete(key) {
+                const layer=launcher.activeView;
+                require(layer.modelData===key && layer.reveal===1 && !!layer.item && layer.enabled, "vista "+key);
+                require(progress>0 && sliding>0,"pasos de animación "+key);
+            }
+            interval:340; repeat:true; running:true
+            onTriggered: {
+                if (!Motion.ready || !StartMenu.writable || !LS.Apps.ranked.length) return;
+                switch(step) {
+                case 0: require(launcher.categories.length===4,"predeterminadas"); jump(1); break;
+                case 1: complete("actions"); jump(0); break;
+                case 2: complete("home"); jump(2); break;
+                case 3: complete("calc"); jump(0); break;
+                case 4: complete("home"); jump(3); break;
+                case 5: complete("wallpaper"); jump(0); break;
+                case 6: complete("home"); click(prefs,"onlyApps"); break;
+                case 7:
+                    require(!launcher.toolbarHeight && launcher.categories.length===1,"sin barra");
+                    click(prefs,"tabSwitch-variant");break;
+                case 8:
+                    require(launcher.categories[1]?.id==="variant","activar variantes");
+                    click(prefs,"tabSwitch-scheme");break;
+                case 9:
+                    require(launcher.categories[2]?.id==="scheme","activar temas");
+                    click(prefs,"tabUp-scheme");break;
+                case 10:
+                    require(launcher.categories[1]?.id==="scheme","orden");
+                    saved.reload();jump(2);break;
+                case 11:
+                    require(JSON.parse(saved.text()).tabs.join()==="scheme,variant","persistencia");
+                    complete("variant");jump(0);break;
+                case 12:
+                    complete("home");click(prefs,"resetTabs");break;
+                case 13:
+                    require(launcher.categories.length===4,"restablecer");
+                    Motion.select("custom");Motion.customTransition="fade";jump(1);break;
+                case 14:
+                    require(progress>0 && !sliding,"fundido");
+                    Motion.select("instant");jump(0);
+                    require(launcher.activeView.reveal===1,"instantáneo");
+                    Motion.select("fluid");
+                    const seen = new Map();
+                    for(let n=0;n<40;++n) {
+                        launcher.chooseCategory(n%3);
+                        const layer = launcher.activeView;
+                        require(!!layer.item && layer.enabled, "vista lista durante ráfaga");
+                        if (seen.has(layer.modelData))
+                            require(seen.get(layer.modelData) === layer.item, "reutilizar vista durante ráfaga");
+                        seen.set(layer.modelData,layer.item);
+                    }
+                    require(seen.size===3,"tres vistas distintas");
+                    break;
+                case 15:
+                    require(launcher.home && launcher.activeView.reveal===1 && launcher.activeView.enabled,"final tras ráfaga");
+                    for(const k of ["actions","apps","calc","scheme","variant","wallpaper"])
+                        require(!checks.findChild(launcher,"startView-"+k).active,"liberar "+k);
+                    console.info("OK_TABS");stop();Qt.quit();return;
+                }
+                step++;
+            }
+        }
+    }
+}'''
+out=test['probe'](source,'OK_TABS',test['setup'])
+if 'Unable to assign' in out or 'Internal error' in out:
+    raise SystemExit(out)
+print("OK · navegación en ambos sentidos, movimiento, fundido, instantáneo, 40 cambios, orden, ocultación, restauración y persistencia.")

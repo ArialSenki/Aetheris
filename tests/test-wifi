@@ -1,0 +1,92 @@
+#!/usr/bin/python -I
+"""Pruebas de transporte y perfiles sin dirigir operaciones al equipo de red."""
+import json, os, runpy, subprocess, tempfile
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock, patch
+
+base = Path(__file__).resolve().parents[1]
+os.chdir(base)
+g = runpy.run_path("mantenimiento/wifi.py")
+NM, GLib = g["NM"], g["GLib"]
+secret = "tëst : ! $ \\ ☁ 882"
+ssid = "red:invitados"
+assert g["connect"]([ssid,"bad","",False]) == g['INVALID']
+assert g["connect"]([ssid,"test\nvalue","",False]) == g['INVALID']
+assert g["connect"](["x"*33,secret,"",False]) == g['INVALID']
+for method in ("wpa-psk", "sae"):
+    profile = g["make_profile"](ssid, secret, False, method)
+    assert profile.verify() and profile.get_setting_wireless_security().get_psk() == secret
+    assert profile.get_setting_connection().get_num_permissions() == 1
+    assert not profile.get_setting_connection().get_autoconnect()
+    flags = g["SEC"].KEY_MGMT_PSK if method == "wpa-psk" else g["SEC"].KEY_MGMT_SAE
+    ap = Mock()
+    ap.get_ssid.return_value = GLib.Bytes.new(ssid.encode())
+    ap.get_bssid.return_value = "01:02:03:04:05:06"
+    ap.get_rsn_flags.return_value = flags
+    ap.get_wpa_flags.return_value = 0
+    device = Mock()
+    device.get_access_points.return_value = [ap]
+    assert g["choose"]([device], ssid.encode(), "", False)[2] == method
+    assert not g["choose"]([device], ssid.encode(), "01:02:03:04:05:07",False)
+    assert g["choose"]([device], b"otra", "",True)[1] is None
+    for success in (True, False):
+        client, active = Mock(), Mock()
+        active.get_state.return_value = NM.ActiveConnectionState.ACTIVATED if success else NM.ActiveConnectionState.DEACTIVATED
+        active.get_connection.return_value = profile
+        client.add_and_activate_connection2_finish.return_value = active, None
+        def start(p,d,path,opts,cancel,callback,data):
+            assert opts.unpack()["persist"]=="volatile"
+            GLib.idle_add(callback,client,None)
+        client.add_and_activate_connection2.side_effect = start
+        saved = []
+        def update(settings, flags, args, cancel, callback, data):
+            assert flags==NM.SettingsUpdate2Flags.TO_DISK
+            saved.append(settings.unpack()["connection"].get("autoconnect",True))
+            GLib.idle_add(callback,profile,None)
+        profile.update2 = update
+        profile.update2_finish = lambda _: None
+        assert g["activate"](client,profile,device,ap) == (g["OK"] if success else g["FAILED"])
+        assert saved == ([True] if success else [])
+    with patch.object(NM.Client,'new') as new:
+        new.return_value.get_connections.return_value = [profile]
+        assert g["connect"]([ssid,secret,"",False]) == g["SAVED"]
+        new.return_value.add_and_activate_connection2.assert_not_called()
+print("WPA personal y SAE, persistencia tras activar, error y perfil existente correctos.")
+
+# El mismo componente Process, función y canal que utiliza la interfaz.
+service = Path('shell/services/Nmcli.qml').read_text()
+assert 'push("password"' not in service
+proc = service[service.index('    component CommandProcess:'):service.index('    component AccessPoint:')]
+method = service[service.index('    function activatePrivate('):service.index('    function connectToNetwork(')]
+ui = runpy.run_path('tests/test-ui')
+with tempfile.TemporaryDirectory() as name:
+    script = Path(name)/'lib/mantenimiento/wifi.py'
+    script.parent.mkdir(parents=True)
+    script.write_text('''from pathlib import Path
+import sys,json
+v=json.loads(sys.stdin.buffer.readline())
+assert v==''' + repr([ssid,secret,"",False])+'''
+assert all(v[1].encode() not in Path("/proc/self",f).read_bytes() for f in ["cmdline","environ"])
+assert not sys.stdin.buffer.read(1)
+Path(__file__).with_suffix(".ok").touch()
+''')
+    source = ui['PROBE'].replace('ShellRoot {','''import Quickshell.Io
+ShellRoot {
+    id: root
+    property bool received: false
+    Component {id: commandProc; CommandProcess {}}
+''' + proc + method.replace('@AETHERIS@',name) + '''
+    Component.onCompleted: activatePrivate('''+json.dumps(ssid)+','+json.dumps(secret)+''',"",false,result=>{root.received=result.success;})
+''').replace('interval: 200;', 'interval: 1000;').replace("const result = {\n                order:", 'if(!root.received)console.error("ERROR pipe"); const result = {\n                order:')
+    glob = ui['probe'].__globals__
+    glob['PROBE']=source
+    run=subprocess.run
+    def checked(*a,**kw):
+        result=run(*a,**kw)
+        assert secret not in (result.stdout or "") and "882" not in "\n".join(l for l in result.stdout.splitlines() if "qml:" in l)
+        return result
+    with patch.object(subprocess,'run',checked):
+        ui["probe"](base/'shell',[base/'stage/lib/qt6/qml'],None)
+    assert script.with_suffix(".ok").exists()
+print("QML y entrada estándar correctos. Clave de prueba ausente de argumentos, entorno y registro.")
