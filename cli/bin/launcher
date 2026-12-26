@@ -1,0 +1,19 @@
+#!/usr/bin/python -I
+"""Lanzador de la distribución local. Funciona incluso desde un enlace simbólico."""
+import os
+import sys
+from pathlib import Path
+
+root = Path(__file__).resolve().parents[1]
+lib = root / "lib/aetheris"
+sys.path.insert(0, str(lib / "python"))
+sys.dont_write_bytecode = True
+os.environ["AETHERIS_LIB_DIR"] = os.environ["CAELESTIA_LIB_DIR"] = str(lib)
+for variable, paths in (("PATH", [root / "bin", lib / "compat"]),
+                        ("QML_IMPORT_PATH", [root / "lib/qt6/qml"])):
+    original = os.environ.get(variable, "").split(os.pathsep)
+    os.environ[variable] = os.pathsep.join(dict.fromkeys([*(str(p) for p in paths), *(p for p in original if p)]))
+
+from aetheris import main
+
+main()

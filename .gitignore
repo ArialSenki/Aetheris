@@ -1,0 +1,13 @@
+.build/
+__pycache__/
+*.pyc
+build/
+cache/
+tmp/
+dist/
+stage/
+entregas/
+.env
+.env.*
+*.log
+*.core

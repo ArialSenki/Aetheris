@@ -1,0 +1,26 @@
+[Desktop Entry]
+Type=Application
+Name=Ajustes de Aetheris
+GenericName=Configuración
+Comment=Configura el escritorio, la pantalla, el sonido y las conexiones
+Icon=aetheris-ajustes
+Exec=/usr/bin/sh -c "/usr/bin/qs -c aetheris ipc call nexus open || exec /usr/bin/qs -c caelestia ipc call nexus open"
+Terminal=false
+Categories=Settings;DesktopSettings;
+Keywords=ajustes;pantalla;sonido;Nexus;Aetheris;actualizaciones;copias;
+Actions=Display;Updates;Backups;
+
+[Desktop Action Display]
+Name=Pantalla
+Icon=video-display
+Exec=/usr/bin/sh -c "/usr/bin/qs -c aetheris ipc call nexus display || exec /usr/bin/qs -c caelestia ipc call nexus display"
+
+[Desktop Action Updates]
+Name=Actualizaciones
+Icon=system-software-update
+Exec=/usr/bin/sh -c "/usr/bin/qs -c aetheris ipc call nexus updates || exec /usr/bin/qs -c caelestia ipc call nexus updates"
+
+[Desktop Action Backups]
+Name=Copias de seguridad
+Icon=document-save
+Exec=/usr/bin/sh -c "/usr/bin/qs -c aetheris ipc call nexus backups || exec /usr/bin/qs -c caelestia ipc call nexus backups"

@@ -1,0 +1,217 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import QtQuick.Layouts
+import Quickshell.Services.Notifications
+import Caelestia.Config
+import Caelestia.I18n
+import qs.components
+import qs.services
+
+StyledRect {
+    id: root
+
+    required property NotifData modelData
+    required property Props props
+    required property bool expanded
+    required property ScreenState screenState
+
+    readonly property StyledText body: (expandedContent.item as ExpandedBody)?.body ?? null
+    readonly property real nonAnimHeight: expanded ? summary.implicitHeight + expandedContent.implicitHeight + expandedContent.anchors.topMargin + Tokens.padding.medium * 2 : summaryHeightMetrics.height
+
+    implicitHeight: nonAnimHeight
+
+    radius: Tokens.rounding.medium
+    color: {
+        const c = root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondaryContainer : Colours.layer(Colours.palette.m3surfaceContainerHigh, 2);
+        return expanded ? c : Qt.alpha(c, 0);
+    }
+
+    state: expanded ? "expanded" : ""
+
+    states: State {
+        name: "expanded"
+
+        PropertyChanges {
+            summary.anchors.margins: root.Tokens.padding.medium
+            dummySummary.anchors.margins: root.Tokens.padding.medium
+            compactBody.anchors.margins: root.Tokens.padding.medium
+            timeStr.anchors.margins: root.Tokens.padding.medium
+            expandedContent.anchors.margins: root.Tokens.padding.medium
+            summary.width: Math.max(0, root.width - root.Tokens.padding.medium * 2 - timeStr.implicitWidth - root.Tokens.spacing.small)
+            summary.maximumLineCount: 2147483647
+        }
+    }
+
+    transitions: Transition {
+        enabled: !Motion.reduced
+        Anim {
+            type: Anim.DefaultEffects
+            properties: "margins,width"
+        }
+    }
+
+    TextMetrics {
+        id: summaryHeightMetrics
+
+        font: summary.font
+        text: " " // Use this height to prevent weird characters from changing the line height
+    }
+
+    StyledText {
+        id: summary
+
+        anchors.top: parent.top
+        anchors.left: parent.left
+
+        width: parent.width
+        font: Tokens.font.label.large
+        textFormat: Text.PlainText
+        text: root.modelData?.summary || root.modelData?.appName || "Aviso"
+        color: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3onSecondaryContainer : Colours.palette.m3onSurface
+        elide: Text.ElideRight
+        wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+        maximumLineCount: 1
+    }
+
+    StyledText {
+        id: dummySummary
+
+        anchors.top: parent.top
+        anchors.left: parent.left
+
+        visible: false
+        font: Tokens.font.label.large
+        textFormat: Text.PlainText
+        text: root.modelData?.summary || root.modelData?.appName || "Aviso"
+    }
+
+    WrappedLoader {
+        id: compactBody
+
+        shouldBeActive: !root.expanded
+        anchors.top: parent.top
+        x: Math.min(root.width, dummySummary.width + Tokens.spacing.small)
+        width: Math.max(0, root.width - x)
+        clip: true
+
+        sourceComponent: StyledText {
+            text: String(root.modelData?.body ?? "").replace(/\n/g, " ")
+            color: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.palette.m3onSurfaceVariant
+            elide: Text.ElideRight
+        }
+    }
+
+    WrappedLoader {
+        id: timeStr
+
+        shouldBeActive: root.expanded
+        anchors.top: parent.top
+        anchors.right: parent.right
+
+        sourceComponent: StyledText {
+            animate: true
+            text: root.modelData?.timeStr ?? ""
+            color: Colours.palette.m3outline
+            font: Tokens.font.body.small
+        }
+    }
+
+    WrappedLoader {
+        id: expandedContent
+
+        shouldBeActive: root.expanded
+        anchors.top: summary.bottom
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.topMargin: Tokens.spacing.extraSmall
+
+        sourceComponent: ExpandedBody {}
+    }
+
+    Behavior on implicitHeight {
+        enabled: !Motion.reduced
+        Anim { type: Anim.DefaultEffects }
+    }
+
+    component ExpandedBody: ColumnLayout {
+        readonly property alias body: bodyText
+
+        spacing: Tokens.spacing.medium
+
+        StyledText {
+            id: bodyText
+
+            Layout.fillWidth: true
+            visible: text.trim().length > 0
+            textFormat: /[<*_\x60#\[\]]/.test(root.modelData?.body ?? "") ? Text.MarkdownText : Text.PlainText
+            text: textFormat === Text.PlainText ? (root.modelData?.body ?? "") : String(root.modelData?.body ?? "").replace(/(.)\n(?!\n)/g, "$1\n\n")
+            color: root.modelData?.urgency === NotificationUrgency.Critical ? Colours.palette.m3secondary : Colours.palette.m3onSurfaceVariant
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+
+            onLinkActivated: link => {
+                if (!root.expanded || !root.modelData || root.modelData.closed) return;
+                Qt.openUrlExternally(link);
+                root.screenState.sidebar = false;
+            }
+        }
+
+        NotifActionList {
+            notif: root.modelData
+        }
+    }
+
+    component WrappedLoader: Loader {
+        id: comp
+
+        required property bool shouldBeActive
+
+        enabled: shouldBeActive
+        active: false
+        opacity: 0
+
+        // Makes the loader load on the same frame shouldBeActive becomes true, which ensures size is set
+        states: State {
+            name: "active"
+            when: comp.shouldBeActive
+
+            PropertyChanges {
+                comp.opacity: 1
+                comp.active: true
+            }
+        }
+
+        transitions: [
+            Transition {
+                from: ""
+                to: "active"
+                enabled: !Motion.instant
+
+                SequentialAnimation {
+                    PropertyAction {
+                        property: "active"
+                    }
+                    Anim {
+                        type: Anim.DefaultEffects
+                        property: "opacity"
+                    }
+                }
+            },
+            Transition {
+                from: "active"
+                to: ""
+                enabled: !Motion.instant
+
+                SequentialAnimation {
+                    Anim {
+                        type: Anim.DefaultEffects
+                        property: "opacity"
+                    }
+                    PropertyAction {
+                        property: "active"
+                    }
+                }
+            }
+        ]
+    }
+}

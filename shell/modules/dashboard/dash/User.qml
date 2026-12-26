@@ -1,0 +1,275 @@
+pragma ComponentBehavior: Bound
+
+import QtQuick
+import M3Shapes
+import Caelestia.Config
+import Caelestia.I18n
+import qs.components
+import qs.components.effects
+import qs.components.filedialog
+import qs.services
+import qs.utils
+
+Item {
+    id: root
+
+    required property ScreenState screenState
+    required property FileDialog facePicker
+
+    property color pfpFallbackColour: Colours.tPalette.m3secondaryContainer
+
+    anchors.fill: parent
+    anchors.margins: Tokens.padding.large
+
+    Behavior on pfpFallbackColour {
+        CAnim {}
+    }
+
+    Item {
+        id: pfpContainer
+
+        anchors.top: parent.top
+        anchors.bottom: parent.bottom
+        anchors.left: logoShape.right
+        anchors.leftMargin: -(Tokens.padding.largeIncreased + Tokens.padding.extraLarge) / 2
+        implicitWidth: height
+
+        MaterialShape {
+            id: shape
+
+            anchors.centerIn: parent
+            implicitSize: parent.height
+            shape: MaterialShape.Pill
+            color: Qt.alpha(root.pfpFallbackColour, 1)
+            opacity: root.pfpFallbackColour.a
+            layer.enabled: pfp.ready && GraphicsInfo.api !== GraphicsInfo.Software
+
+            MouseArea {
+                id: mouse
+
+                containmentMask: QtObject {
+                    function contains(pt: point): bool {
+                        return shape.contains(pt) && !logoShape.contains(mouse.mapToItem(logoShape, pt)) && !uptimeShape.contains(mouse.mapToItem(uptimeShape, pt));
+                    }
+                }
+
+                anchors.fill: parent
+                hoverEnabled: true
+                cursorShape: Qt.PointingHandCursor
+                Accessible.role: Accessible.Button
+                Accessible.name: "Cambiar la foto de perfil"
+                Accessible.onPressAction: choosePicture()
+                function choosePicture(): void {
+                    if (enabled && root.screenState?.dashboard && root.facePicker) {
+                        root.facePicker.open();
+                        root.screenState.dashboard = false;
+                    }
+                }
+                activeFocusOnTab: true
+                Keys.onReturnPressed: event => { if (!event.isAutoRepeat) choosePicture(); }
+                Keys.onSpacePressed: event => { if (!event.isAutoRepeat) choosePicture(); }
+                onClicked: choosePicture()
+            }
+        }
+
+        Item {
+            anchors.fill: parent
+            layer.enabled: pfp.ready && GraphicsInfo.api !== GraphicsInfo.Software
+            layer.effect: Mask {
+                maskSource: shape
+            }
+
+            ProfilePortrait {
+                id: pfp
+                anchors.fill: parent
+                source: `${Paths.home}/.face`
+            }
+
+            StyledRect {
+                anchors.fill: parent
+                color: Qt.alpha(Colours.palette.m3scrim, pfp.ready ? 0.4 : 0)
+                opacity: mouse.containsMouse || mouse.activeFocus ? 1 : 0
+                visible: opacity > 0
+                layer.enabled: opacity > 0 && opacity < 1
+
+                Behavior on opacity {
+                    Anim {
+                        type: Anim.DefaultEffects
+                    }
+                }
+
+                MaterialShape {
+                    anchors.centerIn: parent
+                    implicitSize: parent.height * 0.7
+                    shape: MaterialShape.Diamond
+                    color: Colours.palette.m3primary
+                    scale: Motion.reduced ? 1 : mouse.pressed ? 0.9 : mouse.containsMouse || mouse.activeFocus ? 1 : 0.7
+
+                    Behavior on color {
+                        CAnim {}
+                    }
+
+                    Behavior on scale {
+                        Anim {
+                            type: Anim.FastSpatial
+                        }
+                    }
+
+                    MaterialIcon {
+                        anchors.centerIn: parent
+                        text: "person_edit"
+                        color: Colours.palette.m3onPrimary
+                        fontStyle: Tokens.font.icon.large
+                    }
+                }
+            }
+        }
+    }
+
+    MaterialShape {
+        id: logoShape
+
+        x: Tokens.padding.extraSmall
+        implicitSize: Tokens.sizes.dashboard.logoSize + Tokens.padding.small * 2
+        shape: MaterialShape.Gem
+        color: Colours.palette.m3primaryContainer
+
+        Behavior on color {
+            CAnim {}
+        }
+
+        Loader {
+            anchors.centerIn: parent
+            sourceComponent: SysInfo.isDefaultLogo ? aetherisLogo : osLogo
+        }
+    }
+
+    Component {
+        id: osLogo
+
+        ColouredIcon {
+            id: icon
+
+            source: SysInfo.osLogo
+            implicitSize: Tokens.sizes.dashboard.logoSize
+            colour: Colours.palette.m3onPrimaryContainer
+        }
+    }
+
+    Component {
+        id: aetherisLogo
+
+        Logo {
+            interactive: true
+            activated: root.screenState.dashboard
+            implicitWidth: Tokens.sizes.dashboard.logoSize
+            implicitHeight: Tokens.sizes.dashboard.logoSize
+            topColour: Colours.palette.m3primary
+            bottomColour: Colours.palette.m3onPrimaryContainer
+        }
+    }
+
+    MaterialShape {
+        id: uptimeShape
+
+        anchors.bottom: parent.bottom
+        anchors.left: pfpContainer.right
+        anchors.bottomMargin: -Tokens.padding.small // Clamshell is taller than what it is visually
+        anchors.leftMargin: -Tokens.padding.extraLargeIncreased
+        implicitSize: Tokens.sizes.dashboard.uptimeSize + Tokens.padding.small * 2
+        shape: MaterialShape.ClamShell
+        color: Colours.palette.m3tertiaryContainer
+
+        Behavior on color {
+            CAnim {}
+        }
+
+        MaterialIcon {
+            anchors.centerIn: parent
+            text: "clock_arrow_up"
+            color: Colours.palette.m3onTertiaryContainer
+            fontStyle: Tokens.font.icon.medium
+        }
+    }
+
+    StyledText {
+        anchors.left: uptimeShape.right
+        anchors.verticalCenter: uptimeShape.verticalCenter
+        anchors.leftMargin: Tokens.spacing.small
+        anchors.verticalCenterOffset: Math.round(fontInfo.pointSize * 0.1)
+
+        Accessible.name: Tr.trCtx("up %1", "system uptime").arg(SysInfo.uptime)
+        text: SysInfo.uptimeShort || "—"
+        font: Tokens.font.body.small
+        width: Math.max(0, parent.width - x)
+        elide: Text.ElideRight
+    }
+
+    StyledRect {
+        id: bubble1
+
+        anchors.left: pfpContainer.right
+        anchors.top: bubble2.bottom
+        anchors.leftMargin: Tokens.spacing.small
+        anchors.topMargin: -Tokens.spacing.extraSmall
+
+        implicitWidth: 10
+        implicitHeight: 10
+        radius: Tokens.rounding.full
+        color: Colours.palette.m3secondaryContainer
+    }
+
+    StyledRect {
+        id: bubble2
+
+        anchors.left: bubble1.right
+        anchors.verticalCenter: wmContainer.bottom
+        anchors.leftMargin: Tokens.spacing.extraSmall
+
+        implicitWidth: 15
+        implicitHeight: 15
+        radius: Tokens.rounding.full
+        color: Colours.palette.m3secondaryContainer
+    }
+
+    StyledRect {
+        id: wmContainer
+
+        anchors.left: bubble2.left
+        anchors.leftMargin: -Tokens.padding.medium
+        y: Tokens.padding.extraSmall
+
+        radius: Tokens.rounding.largeIncreased
+        color: Colours.palette.m3secondaryContainer
+        implicitWidth: wmLabel.implicitWidth + Tokens.padding.medium * 2
+        implicitHeight: wmLabel.implicitHeight + Tokens.padding.small * 2
+
+        Row {
+            id: wmLabel
+
+            anchors.centerIn: parent
+            spacing: Tokens.spacing.extraSmall
+
+            MaterialIcon {
+                id: wmIcon
+
+                anchors.verticalCenter: parent.verticalCenter
+                text: "select_window"
+                color: Colours.palette.m3onSecondaryContainer
+                fontStyle: wmText.font
+            }
+
+            StyledText {
+                id: wmText
+
+                anchors.verticalCenter: parent.verticalCenter
+                anchors.verticalCenterOffset: Math.round(fontInfo.pointSize * 0.1)
+                text: SysInfo.wm || "Aetheris"
+                color: Colours.palette.m3onSecondaryContainer
+                font: Tokens.font.body.builders.small.vaxis("slnt", -4).build()
+                width: Math.max(0, Math.min(implicitWidth, root.width - wmContainer.x - Tokens.padding.medium * 2 - wmIcon.implicitWidth - wmLabel.spacing))
+                elide: Text.ElideRight
+            }
+        }
+    }
+}
