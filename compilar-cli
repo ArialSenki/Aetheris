@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export TMPDIR="$PWD/tmp"
+export XDG_CACHE_HOME="$PWD/cache"
+export PYTHONDONTWRITEBYTECODE=1
+mkdir -p tmp cache stage/bin stage/lib/aetheris/compat stage/share/licenses/aetheris-cli
+python -I -m build --no-isolation --wheel --outdir "$PWD/dist" cli
+target="$PWD/stage/lib/aetheris/python"
+python -I - "$target" <<'PY'
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import zipfile, shutil, sys
+target = Path(sys.argv[1])
+with TemporaryDirectory(dir=target.parent) as temp:
+    root = Path(temp)
+    with zipfile.ZipFile("dist/aetheris-1.0.0-py3-none-any.whl") as wheel:
+        wheel.extractall(root / "wheel")
+    if target.exists():
+        target.rename(root / "old")
+    (root / "wheel").rename(target)
+PY
+install -m755 cli/bin/launcher stage/bin/aetheris
+install -m644 cli/LICENSE stage/share/licenses/aetheris-cli/LICENSE
+ln -sfn ../../../bin/aetheris stage/lib/aetheris/compat/caelestia
+stage/bin/aetheris --version
+stage/lib/aetheris/compat/caelestia --help >/dev/null

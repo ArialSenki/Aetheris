@@ -1,0 +1,82 @@
+#!/usr/bin/python -I
+"""Pruebas locales. No inicia una barra ni modifica el escritorio."""
+from pathlib import Path
+import tempfile, os, sys, json, subprocess as sp, re
+
+here = Path(__file__).resolve().parent
+prefix = Path(sys.argv[1] if len(sys.argv)>1 else here/"stage").resolve()
+cli = prefix/"bin/aetheris"
+qdir = prefix/"lib/qt6/qml"
+python = prefix/"lib/aetheris/python"
+originals = ("/usr/lib/caelestia/", "/usr/bin/caelestia", "site-packages/caelestia", "/usr/lib/qt6/qml/Caelestia/", "/etc/xdg/quickshell/caelestia/")
+def run(*cmd, **params):
+    result = sp.run(cmd, check=False, capture_output=True, text=True, timeout=25, env=env, **params)
+    if result.returncode:
+        raise RuntimeError(f"{cmd}: {result.stdout[-1400:]} {result.stderr[-1400:]}")
+    return result.stdout + result.stderr
+(here/"tmp").mkdir(exist_ok=True)
+with tempfile.TemporaryDirectory(dir=here/"tmp") as name:
+    sandbox = Path(name)
+    env = dict(os.environ, HOME=name, TMPDIR=name, XDG_CONFIG_HOME=name+"/config", XDG_CACHE_HOME=name+"/cache", XDG_DATA_HOME=name+"/data", XDG_STATE_HOME=name+"/state", LANG="es_ES.UTF-8", LC_ALL="es_ES.UTF-8")
+    print(run(cli, "--version").strip())
+    assert "aetheris-shell 1.0.0" in run(prefix/"lib/aetheris/compat/caelestia","--version")
+    assert len(json.loads(run(cli,"scheme","list")))>0
+    check = '''import sys, runpy
+def audit(event,args):
+    if event not in ("open","subprocess.Popen","os.exec","ctypes.dlopen"): return
+    if any(p in str(args[0]) for p in FORBIDDEN): raise RuntimeError((event, args[0]))
+sys.addaudithook(audit)
+sys.argv = sys.argv[1:]
+runpy.run_path(sys.argv[0], run_name="__main__")
+assert not any(k=="caelestia" or k.startswith("caelestia.") for k in sys.modules)
+'''
+    for args in (["--version"], ["scheme","list"], ["shell","--help"], ["wallpaper","--help"]):
+        run(sys.executable,"-I","-c","FORBIDDEN="+repr(originals)+"\n"+check,cli,*args)
+    print("CLI local verificada")
+    for f in python.rglob("*.py"):
+        text=f.read_text()
+        assert not re.search(r"\b(?:from|import) caelestia\b",text),f
+        assert not any(p in text for p in originals),f
+    modules = sorted(qdir.rglob("*.so"))
+    assert len(modules)>=25
+    for so in modules:
+        paths=run("ldd",so)
+        assert "not found" not in paths, (so,paths)
+        for line in paths.splitlines():
+            if "libcaelestia-" in line:
+                assert str(qdir) in line,(so,line)
+    print(f"{len(modules)} bibliotecas enlazadas, todos los módulos de Aetheris resueltos localmente")
+    wayland=env["WAYLAND_DISPLAY"]
+    if not os.path.isabs(wayland):
+        wayland=os.path.join(env["XDG_RUNTIME_DIR"],wayland)
+    env.update(XDG_RUNTIME_DIR=name,WAYLAND_DISPLAY=wayland,QT_QPA_PLATFORM="wayland",QML_IMPORT_PATH=str(qdir),QML2_IMPORT_PATH=str(qdir),QT_DEBUG_PLUGINS="1")
+    qml=sandbox/"shell.qml"
+    qml.write_text("""import Castellano 1.0
+import QtQuick
+import Quickshell
+import Caelestia
+import Caelestia.I18n
+import Caelestia.Blobs
+import Caelestia.Config
+import Caelestia.Models
+import Caelestia.Shaders
+import Caelestia.Components
+import Caelestia.State
+import Caelestia.Services
+import Caelestia.Settings
+import Caelestia.Multimedia
+import Caelestia.Images
+ShellRoot {
+    Timer {
+        interval: 150; running: true
+        onTriggered: {
+            console.info("AETHERIS_CHECK", CUtils.version, Tr.tr("Network"))
+            Qt.quit()
+        }
+    }
+}
+""")
+    out=run("qs","-p",qml)
+    assert "AETHERIS_CHECK 1.0.0 Red" in out,out[-1100:]
+    assert not any(p in out for p in originals),[l for l in out.splitlines() if any(p in l for p in originals)][:5]
+    print("Aetheris Shell 1.0.0 y traducciones en español verificadas mediante Quickshell")

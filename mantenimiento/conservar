@@ -1,0 +1,87 @@
+#!/usr/bin/python -I
+"""Mantiene la personalización local de Aetheris. Nunca lanza la barra ni desbloquea sesiones."""
+from pathlib import Path
+import ctypes,datetime,fcntl,hashlib,json,os,shutil,subprocess as sp,sys,tempfile,time
+H=Path.home()
+C=H/'.config'
+Q=C/'quickshell/aetheris'
+U=Path('@AETHERIS@/share/aetheris/shell')
+D=H/'.local/state/aetheris-respaldo'
+S=Path(__file__).resolve().parent
+LOCK=Path('/var/lib/pacman/db.lck')
+EXTRA=['.config/aetheris','.local/bin/aetheris-terminal','.config/fish/conf.d/aetheris.fish','.local/bin/jugar','.config/environment.d/65-idioma.conf']
+def require(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def atomic(file,text):
+    tmp=file.with_suffix('.nuevo')
+    tmp.write_text(text)
+    tmp.replace(file)
+def versions():
+    release=(U.parent/'VERSION').read_text().strip()
+    owner=sp.check_output(['pacman','-Qqo','/usr/bin/quickshell'],text=True).strip()
+    return f'aetheris-shell {release}\naetheris-cli {release}\n'+sp.check_output(['pacman','-Q','hyprland','qt6-base','qt6-declarative',owner],text=True)
+def digest(f):
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+def manifest(path):
+    return {str(f.relative_to(path)):digest(f) for f in path.rglob('*') if f.is_file() and not f.is_symlink()}
+def swap(a,b):
+    rc=ctypes.CDLL(None,use_errno=True).renameat2(-100,os.fsencode(a),-100,os.fsencode(b),2)
+    if rc:raise OSError(ctypes.get_errno(), 'No se pudo intercambiar la configuración')
+def snapshot(path):
+    path.mkdir()
+    shutil.copytree(Q,path/'shell')
+    for rel in EXTRA+['.local/share/applications/'+x for x in (S/'fichas').read_text().splitlines()]:
+        src=H/rel
+        dest=path/'perfil'/rel
+        dest.parent.mkdir(parents=True,exist_ok=True)
+        if src.is_dir():
+            shutil.copytree(src,dest,symlinks=True,ignore=shutil.ignore_patterns('antes-menu','*.original','__pycache__'))
+        elif src.is_file():shutil.copy2(src,dest)
+def verify(candidate):
+    q=candidate/'shell.qml'
+    require('comprobar-bloqueo' in q.read_text() and 'sourceComponent: Lock' in q.read_text(),'Revisar el bloqueo')
+    require((candidate/'assets/pam.d/passwd').is_file(),'Falta la política de autenticación')
+    require('WindowFactory.create' in (candidate/'modules/bar/Bar.qml').read_text(),'Revisar el acceso a ajustes')
+    require('function display()' in (candidate/'daemons/Shortcuts.qml').read_text(),'Revisar el acceso a Pantalla')
+    with tempfile.TemporaryDirectory(prefix='prueba-',dir=D) as tmp:
+        tmp=Path(tmp)
+        repro=tmp/'copia'
+        shutil.copytree(candidate,repro)
+        (repro/'shell.qml').rename(repro/'ShellCheck.qml')
+        shutil.copy2(S/'valida.qml',repro/'shell.qml')
+        env=dict(os.environ,XDG_CONFIG_HOME=str(tmp/'config'),XDG_CACHE_HOME=str(tmp/'cache'),XDG_STATE_HOME=str(tmp/'estado'),XDG_DATA_HOME=str(tmp/'datos'),LANG='es_ES.UTF-8',LC_ALL='es_ES.UTF-8',QT_QPA_PLATFORM='wayland')
+        r=sp.run(['qs','-p',repro/'shell.qml'],env=env,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=18)
+        print(r.stdout[-1500:],flush=True)
+        require(r.returncode==0 and 'CAELESTIA_VALIDADA' in r.stdout and 'ERROR:' not in r.stdout,'No se ha podido validar la interfaz o el idioma')
+def notify(msg):
+    try:sp.run(['notify-send','-a','Aetheris','Ajustes de Aetheris',msg],timeout=5)
+    except OSError:pass
+def main(mode):
+    require(mode in ('verificar','estado','actualizar'),'Usa estado, verificar o actualizar')
+    with (D/'proceso.lock').open('a') as file:
+        fcntl.flock(file,fcntl.LOCK_EX)
+        if mode=='estado':
+            print((D/'estado').read_text());return
+        # PathChanged también se dispara al CREAR db.lck. Su eliminación
+        # volverá a activar el servicio al finalizar la transacción.
+        if mode=='actualizar' and LOCK.exists():return
+        require(not LOCK.exists() and not (D/'pendiente').exists(),'Hay una operación pendiente.')
+        v=versions()
+        if mode=='actualizar' and (D/'versiones').read_text()==v and (D/'estado').read_text().startswith('Validado'):return
+        require(manifest(Q/'assets/pam.d')==manifest(U/'assets/pam.d'),'Revisar la política de autenticación')
+        verify(Q)
+        if mode=='actualizar' and LOCK.exists():return
+        require(not LOCK.exists() and versions()==v,'Los paquetes cambiaron durante la prueba')
+        if mode=='actualizar':
+            atomic(D/'versiones',v)
+            atomic(D/'estado','Validado '+datetime.datetime.now().isoformat(timespec='seconds')+'\n'+v)
+if __name__=='__main__':
+    try:main(sys.argv[1] if len(sys.argv)>1 else 'estado')
+    except Exception as e:
+        print(str(e),file=sys.stderr)
+        if sys.argv[1:]==['actualizar']:
+            msg='Revisión necesaria · '+str(e)
+            if not (D/'estado').exists() or (D/'estado').read_text()!=msg:
+                atomic(D/'estado',msg)
+                notify('Aetheris necesita una revisión de compatibilidad. Se conservó tu perfil.')
+        sys.exit(1)

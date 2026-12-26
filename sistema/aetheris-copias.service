@@ -1,0 +1,7 @@
+[Unit]
+Description=Copias programadas de los ajustes de Aetheris
+[Service]
+Type=oneshot
+NoNewPrivileges=yes
+UMask=0077
+ExecStart=@AETHERIS@/lib/mantenimiento/gestion periodica

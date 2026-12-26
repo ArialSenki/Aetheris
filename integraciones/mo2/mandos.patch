@@ -1,0 +1,265 @@
+--- a/source/modorganizer/src/mainwindow.cpp
++++ b/source/modorganizer/src/mainwindow.cpp
+@@ -18,6 +18,8 @@
+ */
+
+ #include "mainwindow.h"
++#include "../../revamped/wine/qtstartup.h"
++#include <QSaveFile>
+ #include "nolvus.h"
+ #include "eldenringsavesettings.h"
+ #include "fluenticons.h"
+@@ -271,6 +273,112 @@
+   return {28, 28};
+ }
+
++// Scoped to Aetheris under Wine. Store the switch in this prefix's user
++// registry, outside the game's portable profile and toolbar preferences.
++static bool aetherisSession()
++{
++  static const bool active = mo2r::wine::nativeWine() &&
++                             !qEnvironmentVariableIsEmpty("AETHERIS_SESSION");
++  return active;
++}
++
++static QSettings aetherisPreferences()
++{
++  return QSettings(QSettings::NativeFormat, QSettings::UserScope,
++                   QStringLiteral("Aetheris"), QStringLiteral("MO2Revamped"));
++}
++
++// Aetheris asks only for the free interval between the command groups.
++// Publish physical client coordinates atomically, never titles or paths.
++static void publishAetherisGap(QToolBar* bar)
++{
++  static const auto path = QDir::temp().filePath(QStringLiteral("aetheris-mo2-bar"));
++  auto* window = bar->window();
++  const auto scale = window->devicePixelRatioF();
++  QRect area;
++  for (auto* action : bar->actions()) {
++    auto* widget = bar->widgetForAction(action);
++    if (widget && widget->isVisible() &&
++        widget->metaObject() == &QWidget::staticMetaObject &&
++        widget->sizePolicy().horizontalPolicy() == QSizePolicy::MinimumExpanding) {
++      area = QRect(widget->mapTo(window, QPoint()), widget->size());
++      break;
++    }
++  }
++  const int left = qRound(area.left() * scale);
++  const int right = qRound((area.right() + 1) * scale);
++  const auto data = QStringLiteral("%1 %2 %3 %4")
++      .arg(qRound(window->width() * scale)).arg(left).arg(right)
++      .arg(qRound(bar->height() * scale)).toLatin1();
++  if (bar->property("aetherisGap").toByteArray() == data) {
++    return;
++  }
++  QSaveFile file(path);
++  if (file.open(QIODevice::WriteOnly) && file.write(data) == data.size() && file.commit()) {
++    if (!bar->property("aetherisGap").isValid()) {
++      QObject::connect(bar, &QObject::destroyed, [] { QFile::remove(path); });
++    }
++    bar->setProperty("aetherisGap", data);
++  }
++}
++
++static void centerAetherisBar(QToolBar* bar)
++{
++  if (bar->property("aetherisCenterPending").toBool()) {
++    return;
++  }
++  bar->setProperty("aetherisCenterPending", true);
++  QTimer::singleShot(0, bar, [bar] {
++    // Hide labels when a half or quarter is narrow. Change only the
++    // individual actions, leaving the user's saved toolbar mode intact.
++    if (bar->toolButtonStyle() == Qt::ToolButtonTextBesideIcon) {
++      for (auto* action : bar->actions()) {
++        auto* button = qobject_cast<QToolButton*>(bar->widgetForAction(action));
++        if (!button || action->icon().isNull()) {
++          continue;
++        }
++        const bool instance = action->objectName() == QStringLiteral("actionChange_Game");
++        const int threshold = instance ? 1160 : 975;
++        const auto style = bar->width() < threshold ? Qt::ToolButtonIconOnly
++                                                     : Qt::ToolButtonTextBesideIcon;
++        if (button->toolButtonStyle() != style) {
++          button->setMinimumSize(0, 0);
++          button->setMaximumSize(QWIDGETSIZE_MAX, QWIDGETSIZE_MAX);
++          button->setToolButtonStyle(style);
++          const auto size = button->sizeHint();
++          button->setFixedSize(size);
++          button->setProperty("mo2RevampedToolbarButtonSize", size);
++        }
++      }
++    }
++    if (bar->property("aetherisCompact").toBool()) {
++      for (auto* action : bar->actions()) {
++        auto* button = qobject_cast<QToolButton*>(bar->widgetForAction(action));
++        if (button && action->isVisible()) {
++          const int top = (bar->height() - button->height()) / 2;
++          if (top >= 0 && button->y() != top) {
++            button->move(button->x(), top);
++          }
++        }
++      }
++    }
++    publishAetherisGap(bar);
++    bar->setProperty("aetherisCenterPending", false);
++  });
++}
++
++static void setAetherisBar(QToolBar* bar, bool compact)
++{
++  bar->setProperty("aetherisCompact", compact);
++  bar->setStyleSheet(compact ? QStringLiteral(
++      "QToolBar#toolBar QToolButton { padding-top: 2px; padding-bottom: 2px; }")
++                             : QString());
++  if (!compact) {
++    bar->setMinimumHeight(0);
++    bar->setMaximumHeight(QWIDGETSIZE_MAX);
++  }
++}
++
+ QString UnmanagedModName()
+ {
+   return QObject::tr("Base game");
+@@ -1900,6 +2008,15 @@
+
+   setStartupDiagnosticPhase("mainwindow.setup_ui");
+   ui->setupUi(this);
++  // Aetheris supplies the window actions at the top right. Reserve native
++  // layout space so the command bar moves both buttons and their hit areas.
++  if (aetherisSession()) {
++    auto edges = ui->toolBar->contentsMargins();
++    edges.setRight(edges.right() + 88);
++    ui->toolBar->setContentsMargins(edges);
++    setAetherisBar(ui->toolBar, aetherisPreferences()
++        .value(QStringLiteral("CompactToolbar"), true).toBool());
++  }
+   LCDNumber::useFrames(this);
+   ui->logDock->setTitleBarWidget(new LogDockTitleBar(ui->logDock));
+   // This button is a custom QToolButton subclass with its own arrow hit area.
+@@ -2161,6 +2278,15 @@
+   setupToolbar();
+   toggleRevampedEndorseState();
+   setupFluentLayout();
++  // Allow the two cards and the launch row to shrink to a laptop half.
++  // Lower only their minima, preserving the normal size hints and splitter.
++  if (aetherisSession()) {
++    ui->profileBox->setMinimumWidth(108);
++    ui->executablesListBox->setMinimumWidth(130);
++    ui->modFilterEdit->setMinimumWidth(84);
++    ui->modList->setMinimumHeight(98);
++    ui->tabWidget->setMinimumSize(320, 176);
++  }
+   setupMark("toolbar and layout");
+
+   TaskProgressManager::instance().tryCreateTaskbar();
+@@ -2226,7 +2352,9 @@
+   } else {
+     // room for the plugin table's names and every tab; small enough for the
+     // window to fit a 1920 px screen at 175 %
+-    ui->tabWidget->setMinimumWidth(440);
++    if (!aetherisSession()) {
++      ui->tabWidget->setMinimumWidth(440);
++    }
+   }
+   if (!features.gameFeature<DataArchives>()) {
+     ui->tabWidget->removeTab(ui->tabWidget->indexOf(ui->bsaTab));
+@@ -2661,6 +2789,11 @@
+   QString title = QString("%1 \xe2\x80\x93 Mod Organizer 2: Revamped v%2")
+                       .arg(m_OrganizerCore.managedGame()->displayGameName(),
+                            SelfUpdater::revampedVersionString());
++  // Identify this layout to the compositor without changing the app version
++  // used by the updater or the profile. Stock builds keep their original UI.
++  if (aetherisSession()) {
++    title.append(QStringLiteral("+aetheris"));
++  }
+
+   if (!user.name().isEmpty()) {
+     const QString premium = (user.type() == APIUserAccountTypes::Premium ? "*" : "");
+@@ -2802,7 +2935,9 @@
+   if (QScreen* screen = window->screen()) {
+     barWidth = std::min(barWidth, screen->availableGeometry().width() - 40);
+   }
+-  bar->setMinimumWidth(barWidth);
++  // Under Aetheris the row can drop its labels. Let the actual contents
++  // constrain the window instead of the widest possible toolbar.
++  bar->setMinimumWidth(aetherisSession() ? 0 : barWidth);
+   group->setMinimumWidth(group->sizeHint().width());
+ }
+
+@@ -2918,6 +3053,19 @@
+   labels->addAction(ui->actionToolBarTextOnly);
+   labels->addAction(ui->actionToolBarIconsAndText);
+
++  if (aetherisSession()) {
++    m->addSeparator();
++    auto* compact = m->addAction(QStringLiteral("Barra compacta de Aetheris (Linux)"));
++    compact->setCheckable(true);
++    compact->setChecked(ui->toolBar->property("aetherisCompact").toBool());
++    connect(compact, &QAction::triggered, this, [this](bool on) {
++      aetherisPreferences().setValue(QStringLiteral("CompactToolbar"), on);
++      setAetherisBar(ui->toolBar, on);
++      stabilizeToolbarButtonGeometry(true);
++      updateProblemsButton();
++    });
++  }
++
+   // make sure the actions are updated
+   updateToolbarMenu();
+   updateViewMenu();
+@@ -3009,6 +3157,8 @@
+ void MainWindow::stabilizeToolbarButtonGeometry(bool recapture)
+ {
+   constexpr auto SizeProperty = "mo2RevampedToolbarButtonSize";
++  const bool compact = ui->toolBar->property("aetherisCompact").toBool();
++  int tallest = 0;
+
+   auto* toolbarLayout = ui->toolBar->layout();
+   if (recapture) {
+@@ -3032,6 +3182,13 @@
+       continue;
+     }
+
++    if (aetherisSession()) {
++      // Keep the notification counter at its native resolution.
++      const QSize chosen = ui->toolBar->iconSize();
++      const int compactSize = chosen.height() <= 16 ? 14 : chosen.height() <= 20 ? 16 : 20;
++      const int pixels = action == ui->actionNotifications ? std::max(compactSize, 16) : compactSize;
++      button->setIconSize(compact ? QSize(pixels, pixels) : chosen);
++    }
+     QSize stableSize = button->property(SizeProperty).toSize();
+     if (recapture || !stableSize.isValid()) {
+       button->setMinimumSize(0, 0);
+@@ -3044,6 +3201,17 @@
+     }
+
+     button->setFixedSize(stableSize);
++    if (action->isVisible()) {
++      tallest = std::max(tallest, stableSize.height());
++    }
++  }
++
++  if (compact) {
++    // The title buttons are 36 screen pixels tall. Qt uses logical units
++    // under Proton. Give larger fonts room rather than clipping the text.
++    const int height = qRound(36.0 / ui->toolBar->devicePixelRatioF());
++    ui->toolBar->setFixedHeight(std::max(height, tallest + 1));
++    centerAetherisBar(ui->toolBar);
+   }
+
+   reserveRoomForControls(this, ui->toolBar, ui->groupCombo);
+@@ -3806,6 +3974,13 @@
+   // Explorer is over the list, whichever widget the drag is routed to, and
+   // goes with the drag
+   const QEvent::Type type = event->type();
++  // Wine can keep the previous offsets even when only the toolbar
++  // changes height. Centre the entire row together after layout.
++  if ((type == QEvent::Resize || type == QEvent::Show ||
++       type == QEvent::LayoutRequest) && ui && object == ui->toolBar &&
++      aetherisSession()) {
++    centerAetherisBar(ui->toolBar);
++  }
+   if ((type == QEvent::DragEnter || type == QEvent::DragMove ||
+        type == QEvent::DragLeave || type == QEvent::Drop) &&
+       ui != nullptr &&

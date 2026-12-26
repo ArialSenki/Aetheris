@@ -1,0 +1,12 @@
+#!/usr/bin/bash
+# Activa las unidades únicamente en el gestor de usuario de la sesión de prueba.
+set -euo pipefail
+prefix="$(dirname "$(dirname "$(realpath "$0")")")"
+units="$prefix/share/aetheris/sistema"
+if [[ -z ${HYPRLAND_INSTANCE_SIGNATURE:-} || ${AETHERIS_SESSION:-} != "$prefix" ]]; then
+    echo "Se necesita una sesión Aetheris." >&2
+    exit 1
+fi
+systemctl --user link --runtime "$units"/aetheris-*
+systemctl --user daemon-reload
+systemctl --user start aetheris-conservar.path aetheris-conservar.timer aetheris-copias.timer aetheris-juegos.service

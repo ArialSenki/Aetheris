@@ -1,0 +1,9 @@
+[Unit]
+Description=Revisar Aetheris después de las operaciones de Pacman
+
+[Path]
+PathChanged=/var/lib/pacman
+Unit=aetheris-conservar.service
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Exec=@HOME@/.local/bin/aetheris-terminal
+Icon=foot
+Terminal=false
+Categories=System;TerminalEmulator;
+Keywords=foot;fish;Aetheris;comandos;consola;
+
+Name=Terminal de Aetheris
+GenericName=Terminal
+GenericName[es]=Terminal
+Comment=A wayland native terminal emulator
+Comment[es]=Abre Foot con el perfil de terminal del escritorio

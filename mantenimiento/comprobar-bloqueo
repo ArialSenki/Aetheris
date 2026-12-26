@@ -1,0 +1,22 @@
+#!/usr/bin/bash
+# Solo diagnóstico. El indicador NoNewPrivs se hereda de Quickshell.
+set -u
+issues=()
+if ! /usr/bin/grep -Eq '^NoNewPrivs:[[:space:]]+0$' /proc/self/status; then
+    issues+=("Aetheris heredó restricciones que pueden impedir verificar la contraseña. Antes de bloquear, reinicia Aetheris con Ctrl + Super + Alt + R.")
+fi
+if [[ ! -x /usr/bin/unix_chkpwd || ! -u /usr/bin/unix_chkpwd || ! -r "$HOME/.config/quickshell/aetheris/assets/pam.d/passwd" ]]; then
+    issues+=("Revisa los archivos de autenticación de Arch y Aetheris antes de bloquear.")
+fi
+if [[ $(/usr/bin/id -un) != "$USER" ]]; then
+    issues+=("El usuario de la sesión no coincide con la cuenta del sistema.")
+fi
+if (( ${#issues[@]} )); then
+    printf '%s\n' "${issues[@]}" >&2
+    if [[ ${1:-} == --aviso ]]; then
+        /usr/bin/sleep 3
+        /usr/bin/hyprctl notify 0 18000 'rgb(ffb4ab)' "${issues[*]}" >/dev/null 2>&1 || /usr/bin/notify-send -u critical 'Revisa el bloqueo de pantalla' "${issues[*]}"
+    fi
+    exit 1
+fi
+echo 'Comprobación de inicio de Aetheris correcta'

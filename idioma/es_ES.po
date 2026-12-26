@@ -1,0 +1,2712 @@
+msgid ""
+msgstr "Project-Id-Version: Aetheris Desktop\nPO-Revision-Date: 2026-12-26 00:34+0100\nLast-Translator: Aetheris Desktop\nLanguage-Team: Español de España\nMIME-Version: 1.0\nContent-Transfer-Encoding: 8bit\nLanguage: es_ES\nContent-Type: text/plain; charset=UTF-8\nPlural-Forms: nplurals=2; plural=(n != 1);\n"
+
+msgctxt "selected file"
+msgid "\"%1\" selected"
+msgstr "«%1» seleccionado"
+
+msgctxt "file filter"
+msgid "Filter:"
+msgstr "Filtro:"
+
+msgctxt "file filter separator"
+msgid ", "
+msgstr ", "
+
+msgctxt "file filter label and patterns"
+msgid "%1 (%2)"
+msgstr "%1 (%2)"
+
+msgctxt "button"
+msgid "Select"
+msgstr "Seleccionar"
+
+msgctxt "button"
+msgid "Cancel"
+msgstr "Cancelar"
+
+msgid "All files"
+msgstr "Todos los archivos"
+
+msgid "Select a file"
+msgstr "Seleccionar archivo"
+
+msgid "This folder is empty"
+msgstr "Esta carpeta está vacía"
+
+msgctxt "file dialog sidebar heading"
+msgid "Files"
+msgstr "Archivos"
+
+msgid "Battery warning"
+msgstr "Aviso de batería"
+
+msgid "Battery level is low"
+msgstr "Batería baja"
+
+msgid "Hibernating in 5 seconds"
+msgstr "Hibernación en 5 segundos"
+
+msgid "Hibernating to prevent data loss"
+msgstr "Hibernando para evitar la pérdida de datos"
+
+msgid "Charger unplugged"
+msgstr "Cargador desconectado"
+
+msgid "Battery is discharging"
+msgstr "La batería se está descargando"
+
+msgid "Charger plugged in"
+msgstr "Cargador conectado"
+
+msgid "Battery is charging"
+msgstr "Cargando la batería"
+
+msgid "Game mode enabled"
+msgstr "Modo de juego activado"
+
+msgid "Disabled Hyprland animations, blur, gaps and shadows"
+msgstr "Se han desactivado las animaciones, el desenfoque, los márgenes y las sombras de Hyprland"
+
+msgid "Game mode disabled"
+msgstr "Modo de juego desactivado"
+
+msgid "Hyprland settings restored"
+msgstr "Ajustes de Hyprland restaurados"
+
+msgid "Screenshot taken"
+msgstr "Captura realizada"
+
+msgid "Screenshot copied to clipboard"
+msgstr "Captura copiada al portapapeles"
+
+msgid "Wallpaper missing?"
+msgstr "¿Falta el fondo de pantalla?"
+
+msgid "Select a wallpaper"
+msgstr "Elegir fondo de pantalla"
+
+msgid "Image files"
+msgstr "Imágenes"
+
+msgid "Set it now!"
+msgstr "Elegir ahora"
+
+msgctxt "shown when no window is focused"
+msgid "Desktop"
+msgstr "Escritorio"
+
+msgctxt "audio output device"
+msgid "Output device"
+msgstr "Dispositivo de salida"
+
+msgctxt "audio input device"
+msgid "Input device"
+msgstr "Dispositivo de entrada"
+
+msgid "Volume (muted)"
+msgstr "Volumen (silenciado)"
+
+msgid "Volume (%1%)"
+msgstr "Volumen (%1 %)"
+
+msgid "Open settings"
+msgstr "Abrir ajustes"
+
+msgid "%n day"
+msgid_plural "%n days"
+msgstr[0] "%n día"
+msgstr[1] "%n días"
+
+msgid "%n hour"
+msgid_plural "%n hours"
+msgstr[0] "%n hora"
+msgstr[1] "%n horas"
+
+msgid "%n min"
+msgid_plural "%n mins"
+msgstr[0] "%n min"
+msgstr[1] "%n min"
+
+msgctxt "duration component separator"
+msgid ", "
+msgstr ", "
+
+msgctxt "power profile"
+msgid "Balanced"
+msgstr "Equilibrado"
+
+msgctxt "power profile"
+msgid "Performance"
+msgstr "Rendimiento"
+
+msgctxt "power profile"
+msgid "Power saver"
+msgstr "Ahorro de energía"
+
+msgctxt "power profile"
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgid "The device is too hot"
+msgstr "El dispositivo está demasiado caliente"
+
+msgid "The device is on a lap"
+msgstr "El portátil está sobre el regazo"
+
+msgid "Unknown reason"
+msgstr "Motivo desconocido"
+
+msgctxt "battery remaining"
+msgid "Remaining: %1%"
+msgstr "Queda un %1 %"
+
+msgid "No battery detected"
+msgstr "No se detecta la batería"
+
+msgid "Power profile: %1"
+msgstr "Perfil de energía: %1"
+
+msgid "Time remaining: %1"
+msgstr "Tiempo restante: %1"
+
+msgid "Calculating remaining battery life..."
+msgstr "Calculando la autonomía…"
+
+msgid "Time until charged: %1"
+msgstr "Tiempo hasta la carga completa: %1"
+
+msgid "Fully charged!"
+msgstr "Carga completa"
+
+msgid "Calculating time until charged..."
+msgstr "Calculando el tiempo de carga…"
+
+msgid "Performance degraded"
+msgstr "Rendimiento limitado"
+
+msgid "Bluetooth"
+msgstr "Bluetooth"
+
+msgctxt "toggle label"
+msgid "Enabled"
+msgstr "Activado"
+
+msgctxt "bluetooth adapter state"
+msgid "Discovering"
+msgstr "Buscando"
+
+msgid "%n device available (%1 connected)"
+msgid_plural "%n devices available (%1 connected)"
+msgstr[0] "%n dispositivo disponible (%1 conectado)"
+msgstr[1] "%n dispositivos disponibles (%1 conectados)"
+
+msgid "%n device available"
+msgid_plural "%n devices available"
+msgstr[0] "%n dispositivo disponible"
+msgstr[1] "%n dispositivos disponibles"
+
+msgid "Keyboard layouts"
+msgstr "Distribuciones de teclado"
+
+msgid "XKB limitation: maximum 4 layouts allowed"
+msgstr "XKB admite un máximo de 4 distribuciones"
+
+msgctxt "keyboard layout language and code"
+msgid "%1 (%2)"
+msgstr "%1 (%2)"
+
+msgid "Keyboard layout limit"
+msgstr "Límite de distribuciones"
+
+msgid "XKB supports only 4 layouts at a time"
+msgstr "XKB solo admite 4 distribuciones a la vez"
+
+msgctxt "keyboard layout code and name"
+msgid "%1 - %2"
+msgstr "%1 - %2"
+
+msgid "Caps lock enabled"
+msgstr "Bloq Mayús activado"
+
+msgid "Caps lock disabled"
+msgstr "Bloq Mayús desactivado"
+
+msgid "Num lock enabled"
+msgstr "Bloq Num activado"
+
+msgid "Num lock disabled"
+msgstr "Bloq Num desactivado"
+
+msgid "Wireless"
+msgstr "Inalámbrica"
+
+msgid "%n network available"
+msgid_plural "%n networks available"
+msgstr[0] "%n red disponible"
+msgstr[1] "%n redes disponibles"
+
+msgid "Rescan networks"
+msgstr "Volver a buscar redes"
+
+msgid "Ethernet"
+msgstr "Ethernet"
+
+msgctxt "unknown network interface"
+msgid "Unknown"
+msgstr "Desconocida"
+
+msgctxt "button"
+msgid "Back"
+msgstr "Atrás"
+
+msgid "Connect"
+msgstr "Conectar"
+
+msgid "Enter password"
+msgstr "Introducir contraseña"
+
+msgid "Network: %1"
+msgstr "Red: %1"
+
+msgid "Unknown network"
+msgstr "Red desconocida"
+
+msgid "Connection failed. Please check your password and try again."
+msgstr "Error de conexión. Comprueba la contraseña e inténtalo de nuevo."
+
+msgid "Connecting..."
+msgstr "Conectando…"
+
+msgid "Password"
+msgstr "Contraseña"
+
+msgid "Dashboard"
+msgstr "Panel"
+
+msgid "Media"
+msgstr "Multimedia"
+
+msgid "Performance"
+msgstr "Rendimiento"
+
+msgid "Weather"
+msgstr "Tiempo"
+
+msgid "No media"
+msgstr "Sin contenido"
+
+msgid "Unknown title"
+msgstr "Título desconocido"
+
+msgid "Unknown album"
+msgstr "Álbum desconocido"
+
+msgid "Unknown artist"
+msgstr "Artista desconocido"
+
+msgctxt "system uptime"
+msgid "up %1"
+msgstr "En funcionamiento: %1"
+
+msgid "Nothing playing"
+msgstr "Sin reproducción"
+
+msgid "Play something for it to show up here!"
+msgstr "Reproduce algo para verlo aquí"
+
+msgid "Loading lyrics..."
+msgstr "Cargando letra…"
+
+msgid "No lyrics found"
+msgstr "No se ha encontrado la letra"
+
+msgid "Lyrics"
+msgstr "Letra"
+
+msgctxt "no media players active"
+msgid "No players"
+msgstr "Sin reproductores"
+
+msgid "Backend: %1"
+msgstr "Proveedor: %1"
+
+msgid "Selected candidate: %1 | %2 | %3"
+msgstr "Selección: %1 · %2 · %3"
+
+msgid "Offset: %1 ms"
+msgstr "Desfase: %1 ms"
+
+msgid "Loading..."
+msgstr "Cargando…"
+
+msgid "No widgets enabled"
+msgstr "Sin widgets activos"
+
+msgid "Enable widgets in the dashboard settings"
+msgstr "Activa los widgets en los ajustes del panel"
+
+msgid "CPU"
+msgstr "CPU"
+
+msgid "GPU"
+msgstr "GPU"
+
+msgid "Detecting GPU..."
+msgstr "Detectando la GPU…"
+
+msgctxt "GPU name"
+msgid "None"
+msgstr "Ninguna"
+
+msgid "Battery"
+msgstr "Batería"
+
+msgctxt "battery state"
+msgid "Full"
+msgstr "Completa"
+
+msgctxt "battery state"
+msgid "Charging"
+msgstr "Cargando"
+
+msgctxt "battery time remaining"
+msgid "%1h %2m"
+msgstr "%1 h %2 min"
+
+msgctxt "battery time remaining"
+msgid "%1m"
+msgstr "%1 min"
+
+msgctxt "resource usage"
+msgid "Usage"
+msgstr "Uso"
+
+msgid "Memory"
+msgstr "Memoria"
+
+msgctxt "memory used"
+msgid "Used"
+msgstr "En uso"
+
+msgid "Network"
+msgstr "Red"
+
+msgid "Collecting data..."
+msgstr "Recopilando datos…"
+
+msgctxt "network throughput"
+msgid "Download"
+msgstr "Descarga"
+
+msgctxt "network throughput"
+msgid "Upload"
+msgstr "Subida"
+
+msgctxt "total network data transferred"
+msgid "Total"
+msgstr "Total"
+
+msgid "↓%1 ↑%2"
+msgstr "↓%1 ↑%2"
+
+msgctxt "storage used"
+msgid "Used"
+msgstr "En uso"
+
+msgid "Storage"
+msgstr "Almacenamiento"
+
+msgid "No disks detected"
+msgstr "No se detectan discos"
+
+msgid "No disks"
+msgstr "Sin discos"
+
+msgid "Sunrise"
+msgstr "Amanecer"
+
+msgid "Sunset"
+msgstr "Atardecer"
+
+msgid "Humidity"
+msgstr "Humedad"
+
+msgctxt "apparent temperature"
+msgid "Feels like"
+msgstr "Sensación térmica"
+
+msgid "Wind"
+msgstr "Viento"
+
+msgid "%1 km/h"
+msgstr "%1 km/h"
+
+msgid "7-day forecast"
+msgstr "Previsión de 7 días"
+
+msgctxt "forecast column"
+msgid "Today"
+msgstr "Hoy"
+
+msgctxt "min/max temperature"
+msgid "%1 / %2"
+msgstr "%1 / %2"
+
+msgid "Select a profile picture"
+msgstr "Elegir foto de perfil"
+
+msgid "Profile picture changed"
+msgstr "Foto de perfil actualizada"
+
+msgid "Profile picture changed to %1"
+msgstr "Nueva foto de perfil: %1"
+
+msgid "Unable to change profile picture"
+msgstr "No se pudo cambiar la foto de perfil"
+
+msgid "Failed to change profile picture to %1"
+msgstr "No se pudo usar %1 como foto de perfil"
+
+msgid "Type \"%1\" for commands"
+msgstr "Escribe «%1» para ver los comandos"
+
+msgid "No wallpapers found"
+msgstr "No se encontraron fondos"
+
+msgid "No results"
+msgstr "Sin resultados"
+
+msgid "Try putting some wallpapers in %1"
+msgstr "Prueba a añadir fondos en %1"
+
+msgid "Try searching for something else"
+msgstr "Prueba con otra búsqueda"
+
+msgid "Calculating..."
+msgstr "Calculando…"
+
+msgid "Type an expression to calculate"
+msgstr "Escribe una operación"
+
+msgid "Open in calculator"
+msgstr "Abrir en la calculadora"
+
+msgctxt "launcher action with no name"
+msgid "Unnamed"
+msgstr "Sin nombre"
+
+msgctxt "launcher action with no description"
+msgid "No description"
+msgstr "Sin descripción"
+
+msgctxt "M3 scheme variant name"
+msgid "Vibrant"
+msgstr "Intenso"
+
+msgid "A high chroma palette. The primary palette's chroma is at maximum."
+msgstr "Paleta de colores intensos con la máxima saturación del color principal."
+
+msgctxt "M3 scheme variant name"
+msgid "Tonal Spot"
+msgstr "Tonal"
+
+msgid "Default for Material theme colours. A pastel palette with a low chroma."
+msgstr "Paleta pastel de baja saturación, predeterminada en Material."
+
+msgctxt "M3 scheme variant name"
+msgid "Expressive"
+msgstr "Expresivo"
+
+msgid "A medium chroma palette. The primary palette's hue is different from the seed colour, for variety."
+msgstr "Saturación media con un tono principal distinto al color de origen."
+
+msgctxt "M3 scheme variant name"
+msgid "Fidelity"
+msgstr "Fiel"
+
+msgid "Matches the seed colour, even if the seed colour is very bright (high chroma)."
+msgstr "Respeta el color de origen, incluso con una saturación alta."
+
+msgctxt "M3 scheme variant name"
+msgid "Content"
+msgstr "Contenido"
+
+msgid "Almost identical to fidelity."
+msgstr "Muy similar a la paleta Fiel."
+
+msgctxt "M3 scheme variant name"
+msgid "Fruit Salad"
+msgstr "Macedonia"
+
+msgid "A playful theme - the seed colour's hue does not appear in the theme."
+msgstr "Tema alegre que excluye el tono de origen."
+
+msgctxt "M3 scheme variant name"
+msgid "Rainbow"
+msgstr "Arcoíris"
+
+msgctxt "M3 scheme variant name"
+msgid "Neutral"
+msgstr "Neutro"
+
+msgid "Close to greyscale, a hint of chroma."
+msgstr "Casi en escala de grises, con un toque de color."
+
+msgctxt "M3 scheme variant name"
+msgid "Monochrome"
+msgstr "Monocromo"
+
+msgid "All colours are greyscale, no chroma."
+msgstr "Todos los colores en escala de grises."
+
+msgid "Scanning face..."
+msgstr "Escaneando el rostro…"
+
+msgid "Max tries reached"
+msgstr "Límite de intentos alcanzado"
+
+msgid "Enter your password"
+msgstr "Introduce tu contraseña"
+
+msgid "FP ERROR: %1"
+msgstr "ERROR DE HUELLA: %1"
+
+msgid "FACE ERROR: %1"
+msgstr "ERROR FACIAL: %1"
+
+msgid "PW ERROR: %1"
+msgstr "ERROR DE CONTRASEÑA: %1"
+
+msgid "Fingerprint not recognised (%1/%2). Please try again or use password."
+msgstr "Huella no reconocida (%1/%2). Vuelve a intentarlo o usa la contraseña."
+
+msgid "Face not recognised (%1/%2). Please try again or use password."
+msgstr "Rostro no reconocido (%1/%2). Vuelve a intentarlo o usa la contraseña."
+
+msgid "Fingerprint not recognised (%1/%2). Please try again."
+msgstr "Huella no reconocida (%1/%2). Vuelve a intentarlo."
+
+msgid "Face not recognised (%1/%2). Please try again."
+msgstr "Rostro no reconocido (%1/%2). Vuelve a intentarlo."
+
+msgid "Incorrect password. Please try again or use fingerprint."
+msgstr "Contraseña incorrecta. Vuelve a intentarlo o usa la huella."
+
+msgid "Incorrect password. Please try again or use face."
+msgstr "Contraseña incorrecta. Vuelve a intentarlo o usa el rostro."
+
+msgid "Incorrect password. Please try again."
+msgstr "Contraseña incorrecta. Vuelve a intentarlo."
+
+msgid "Maximum password attempts reached. Please use fingerprint."
+msgstr "Límite de intentos alcanzado. Usa la huella."
+
+msgid "Maximum password attempts reached. Please use face."
+msgstr "Límite de intentos alcanzado. Usa el rostro."
+
+msgid "Maximum attempts for all authentication methods reached."
+msgstr "Se han agotado los intentos de autenticación."
+
+msgid "Maximum password attempts reached."
+msgstr "Se han agotado los intentos de contraseña."
+
+msgid "Maximum fingerprint attempts reached. Please use password."
+msgstr "Se han agotado los intentos de huella. Usa la contraseña."
+
+msgid "Maximum face attempts reached. Please use password."
+msgstr "Se han agotado los intentos de reconocimiento facial. Usa la contraseña."
+
+msgid "Caps lock and Num lock are ON.\nKeyboard layout: %1"
+msgstr "Bloq Mayús y Bloq Num activados.\nTeclado: %1"
+
+msgid "Caps lock is ON. Keyboard layout: %1"
+msgstr "Bloq Mayús activado. Teclado: %1"
+
+msgid "Num lock is ON. Keyboard layout: %1"
+msgstr "Bloq Num activado. Teclado: %1"
+
+msgid "Keyboard layout: %1"
+msgstr "Teclado: %1"
+
+msgid "Caps lock and Num lock are ON."
+msgstr "Bloq Mayús y Bloq Num activados."
+
+msgid "Caps lock is ON."
+msgstr "Bloq Mayús activado."
+
+msgid "Num lock is ON."
+msgstr "Bloq Num activado."
+
+msgid "OS  : %1"
+msgstr "SO   : %1"
+
+msgid "WM  : %1"
+msgstr "GESTOR: %1"
+
+msgid "USER: %1"
+msgstr "USUARIO: %1"
+
+msgid "UP  : %1"
+msgstr "TIEMPO: %1"
+
+msgid "BATT: (+) %1%"
+msgstr "BAT.: (+) %1 %"
+
+msgid "BATT: %1%"
+msgstr "BAT.: %1 %"
+
+msgid "Unknown track"
+msgstr "Pista desconocida"
+
+msgid "Try playing some music!"
+msgstr "Prueba a reproducir música"
+
+msgid "%n notification"
+msgid_plural "%n notifications"
+msgstr[0] "%n notificación"
+msgstr[1] "%n notificaciones"
+
+msgid "Notifications"
+msgstr "Notificaciones"
+
+msgid "Unlock for notifications"
+msgstr "Desbloquea para ver las notificaciones"
+
+msgid "No notifications"
+msgstr "Sin notificaciones"
+
+msgid "Feels like %1"
+msgstr "Sensación de %1"
+
+msgid "High %1 • Low %2"
+msgstr "Máx. %1 • Mín. %2"
+
+msgid "Hourly forecast"
+msgstr "Previsión por horas"
+
+msgctxt "forecast column"
+msgid "Now"
+msgstr "Ahora"
+
+msgctxt "unknown audio device"
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgctxt "ethernet link state"
+msgid "Connected"
+msgstr "Conectado"
+
+msgctxt "ethernet link state"
+msgid "Not connected"
+msgstr "Sin conexión"
+
+msgid "Data usage: %1"
+msgstr "Uso de datos: %1"
+
+msgid "Wired connection"
+msgstr "Conexión por cable"
+
+msgctxt "ethernet link state with interface name"
+msgid "Not connected • %1"
+msgstr "Sin conexión • %1"
+
+msgid "Local IP Address"
+msgstr "Dirección IP local"
+
+msgid "Primary DNS"
+msgstr "DNS principal"
+
+msgid "No networks found"
+msgstr "No se encontraron redes"
+
+msgid "Wi-Fi disabled"
+msgstr "Wi-Fi desactivado"
+
+msgctxt "network connected"
+msgid "Connected"
+msgstr "Conectado"
+
+msgctxt "network saved"
+msgid "Saved"
+msgstr "Guardada"
+
+msgctxt "network security and status"
+msgid "Security: %1 • %2"
+msgstr "Seguridad: %1 • %2"
+
+msgctxt "network security"
+msgid "Security: %1"
+msgstr "Seguridad: %1"
+
+msgid "Search settings"
+msgstr "Buscar ajustes"
+
+msgid "Page under construction"
+msgstr "Página en construcción"
+
+msgid "This page will be available in a future update."
+msgstr "Disponible en una próxima actualización."
+
+msgid "Wallpaper & style"
+msgstr "Fondo y estilo"
+
+msgid "Wallpaper, fonts, colours"
+msgstr "Fondos, tipografías y colores"
+
+msgid "Wi-Fi, ethernet, VPN"
+msgstr "Wi-Fi, Ethernet y VPN"
+
+msgid "Connected devices"
+msgstr "Dispositivos conectados"
+
+msgid "Bluetooth, pairing"
+msgstr "Bluetooth y vinculación"
+
+msgid "Audio"
+msgstr "Sonido"
+
+msgid "App volumes, sound devices"
+msgstr "Volumen, micrófono y salida de audio"
+
+msgid "Updates"
+msgstr "Actualizaciones"
+
+msgid "System updates"
+msgstr "Actualizaciones del sistema"
+
+msgid "Plugins"
+msgstr "Complementos"
+
+msgid "Manage plugins"
+msgstr "Gestionar complementos"
+
+msgid "Panels"
+msgstr "Paneles"
+
+msgid "Dashboard, taskbar, launcher, sidebar"
+msgstr "Panel, barra, lanzador y barra lateral"
+
+msgid "Apps"
+msgstr "Aplicaciones"
+
+msgid "Default apps, favourites, hidden apps"
+msgstr "Predeterminadas, favoritas y ocultas"
+
+msgid "Services"
+msgstr "Servicios"
+
+msgid "Poll intervals, lyrics backend"
+msgstr "Intervalos de consulta y letras"
+
+msgid "Language & region"
+msgstr "Idioma y región"
+
+msgid "UI language, weather location, display units"
+msgstr "Idioma, hora, ubicación y unidades"
+
+msgid "About"
+msgstr "Acerca de"
+
+msgid "System information, credits"
+msgstr "Aetheris, equipo y versiones"
+
+msgid "System"
+msgstr "Sistema"
+
+msgid "Hostname"
+msgstr "Nombre del equipo"
+
+msgctxt "system model name"
+msgid "Device"
+msgstr "Dispositivo"
+
+msgid "Distro"
+msgstr "Distribución"
+
+msgid "Kernel"
+msgstr "Núcleo"
+
+msgid "Firmware"
+msgstr "Firmware"
+
+msgid "Software"
+msgstr "Software"
+
+msgctxt "the caelestia shell itself, not a unix shell"
+msgid "Shell"
+msgstr "Entorno"
+
+msgctxt "the caelestia command line tool"
+msgid "CLI"
+msgstr "Línea de comandos"
+
+msgid "Loaded plugins"
+msgstr "Complementos cargados"
+
+msgid "All apps"
+msgstr "Todas las aplicaciones"
+
+msgid "App info"
+msgstr "Información de la aplicación"
+
+msgid "Launcher"
+msgstr "Lanzador"
+
+msgid "Favourite"
+msgstr "Favorita"
+
+msgid "Matched by a regex in favouriteApps — edit the config file to change"
+msgstr "Definida por un patrón de favouriteApps. Edita el archivo de configuración para cambiarlo."
+
+msgid "Pin to the top of the launcher"
+msgstr "Fijar al principio del lanzador"
+
+msgid "Hidden"
+msgstr "Oculta"
+
+msgid "Matched by a regex in hiddenApps — edit the config file to change"
+msgstr "Definida por un patrón de hiddenApps. Edita el archivo de configuración para cambiarlo."
+
+msgid "Hide from the launcher"
+msgstr "Ocultar en el lanzador"
+
+msgid "Details"
+msgstr "Detalles"
+
+msgid "App ID"
+msgstr "ID de aplicación"
+
+msgid "Command"
+msgstr "Comando"
+
+msgid "Default applications"
+msgstr "Aplicaciones predeterminadas"
+
+msgctxt "default app category"
+msgid "Terminal"
+msgstr "Terminal"
+
+msgctxt "default app category"
+msgid "Audio"
+msgstr "Audio"
+
+msgctxt "default app category"
+msgid "Media playback"
+msgstr "Reproducción multimedia"
+
+msgctxt "default app category"
+msgid "File manager"
+msgstr "Gestor de archivos"
+
+msgctxt "app library"
+msgid "Library"
+msgstr "Biblioteca"
+
+msgid "Browse installed apps, set favourites and hidden"
+msgstr "Explorar aplicaciones, marcar favoritas y ocultar"
+
+msgid "App volumes"
+msgstr "Volumen de aplicaciones"
+
+msgid "Adjust the volume of individual apps currently playing audio."
+msgstr "Ajusta el volumen de cada aplicación en reproducción."
+
+msgid "No apps playing audio"
+msgstr "Ninguna aplicación reproduce audio"
+
+msgctxt "audio output"
+msgid "Output"
+msgstr "Salida"
+
+msgctxt "audio output muted"
+msgid "Muted"
+msgstr "Silenciada"
+
+msgctxt "no audio outputs"
+msgid "No output devices"
+msgstr "Sin dispositivos de salida"
+
+msgctxt "audio input"
+msgid "Input"
+msgstr "Entrada"
+
+msgctxt "audio input muted"
+msgid "Muted"
+msgstr "Silenciada"
+
+msgctxt "no audio inputs"
+msgid "No input devices"
+msgstr "Sin dispositivos de entrada"
+
+msgid "%n app playing audio"
+msgid_plural "%n apps playing audio"
+msgstr[0] "%n aplicación reproduce audio"
+msgstr[1] "%n aplicaciones reproducen audio"
+
+msgid "Pair new device"
+msgstr "Vincular nuevo dispositivo"
+
+msgid "Available devices"
+msgstr "Dispositivos disponibles"
+
+msgid "Searching for devices…"
+msgstr "Buscando dispositivos…"
+
+msgid "Unknown device"
+msgstr "Dispositivo desconocido"
+
+msgid "Pairing..."
+msgstr "Vinculando…"
+
+msgctxt "bluetooth device state with battery"
+msgid "Connected • %1"
+msgstr "Conectado • %1"
+
+msgctxt "bluetooth device state"
+msgid "Connected"
+msgstr "Conectado"
+
+msgctxt "bluetooth device state"
+msgid "Paired"
+msgstr "Vinculado"
+
+msgctxt "bluetooth device state"
+msgid "Not paired"
+msgstr "Sin vincular"
+
+msgctxt "unnamed bluetooth device"
+msgid "Device"
+msgstr "Dispositivo"
+
+msgctxt "button"
+msgid "Forget"
+msgstr "Olvidar"
+
+msgctxt "button"
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgctxt "button"
+msgid "Connect"
+msgstr "Conectar"
+
+msgctxt "bluetooth device state"
+msgid "Trusted"
+msgstr "De confianza"
+
+msgid "Allow this device to connect automatically"
+msgstr "Permitir la conexión automática"
+
+msgctxt "bluetooth device state"
+msgid "Blocked"
+msgstr "Bloqueado"
+
+msgid "Prevent this device from connecting"
+msgstr "Impedir que este dispositivo se conecte"
+
+msgid "Wake allowed"
+msgstr "Permitir reactivación"
+
+msgid "Allow this device to wake the system"
+msgstr "Permitir que este dispositivo reactive el equipo"
+
+msgctxt "bluetooth device state"
+msgid "Unavailable"
+msgstr "No disponible"
+
+msgctxt "bluetooth MAC address"
+msgid "Address"
+msgstr "Dirección"
+
+msgid "No saved devices"
+msgstr "Sin dispositivos guardados"
+
+msgid "Bluetooth disabled"
+msgstr "Bluetooth desactivado"
+
+msgctxt "unknown bluetooth device"
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgctxt "bluetooth device state"
+msgid "Connecting..."
+msgstr "Conectando…"
+
+msgctxt "bluetooth device state"
+msgid "Disconnecting..."
+msgstr "Desconectando…"
+
+msgctxt "bluetooth device state"
+msgid "Saved"
+msgstr "Guardado"
+
+msgctxt "bluetooth setting"
+msgid "Discoverable"
+msgstr "Visible"
+
+msgid "Allow nearby devices to find this one"
+msgstr "Permitir que los dispositivos cercanos encuentren este equipo"
+
+msgctxt "bluetooth setting"
+msgid "Pairable"
+msgstr "Admite vinculación"
+
+msgid "Allow nearby devices to pair with this one"
+msgstr "Permitir que los dispositivos cercanos se vinculen"
+
+msgid "Auto"
+msgstr "Automático"
+
+msgid "°C"
+msgstr "°C"
+
+msgid "°F"
+msgstr "°F"
+
+msgid "K"
+msgstr "K"
+
+msgid "Binary (KiB, MiB)"
+msgstr "Binario (KiB, MiB)"
+
+msgid "Decimal (KB, MB)"
+msgstr "Decimal (KB, MB)"
+
+msgid "12-hour"
+msgstr "12 horas"
+
+msgid "24-hour"
+msgstr "24 horas"
+
+msgid "Language"
+msgstr "Idioma"
+
+msgid "UI language"
+msgstr "Idioma de la interfaz"
+
+msgid "The language used in the shell UI"
+msgstr "Idioma de la interfaz de Aetheris"
+
+msgid "Location picker coming soon"
+msgstr "Selector de ubicación próximamente"
+
+msgid "Choose your weather location on a map in a future update"
+msgstr "En una próxima actualización podrás elegir la ubicación en el mapa"
+
+msgid "Units"
+msgstr "Unidades"
+
+msgid "Temperature"
+msgstr "Temperatura"
+
+msgid "Units for weather temperatures"
+msgstr "Unidades de la previsión meteorológica"
+
+msgid "System temperatures"
+msgstr "Temperaturas del sistema"
+
+msgid "Units for CPU and GPU temperatures"
+msgstr "Unidades de temperatura de CPU y GPU"
+
+msgid "Data sizes"
+msgstr "Tamaño de datos"
+
+msgid "Units for data sizes and network speeds"
+msgstr "Unidades de datos y velocidad de red"
+
+msgid "Time & date"
+msgstr "Fecha y hora"
+
+msgid "Clock format"
+msgstr "Formato de hora"
+
+msgid "How times are shown across the shell"
+msgstr "Formato de la hora en Aetheris"
+
+msgid "Add network"
+msgstr "Añadir red"
+
+msgid "Enter the details below to manually connect to a network."
+msgstr "Introduce los datos para conectarte manualmente a una red."
+
+msgid "Network name (SSID)"
+msgstr "Nombre de red (SSID)"
+
+msgid "e.g. MyHiddenNetwork"
+msgstr "Ej.: MiRedOculta"
+
+msgid "Network name is required"
+msgstr "Escribe el nombre de la red"
+
+msgid "Hidden network"
+msgstr "Red oculta"
+
+msgid "Actively probe for a network that doesn't broadcast its name"
+msgstr "Buscar activamente una red que no anuncia su nombre"
+
+msgid "Security"
+msgstr "Seguridad"
+
+msgid "WPA/WPA2/WPA3 Personal"
+msgstr "WPA/WPA2/WPA3 Personal"
+
+msgctxt "wifi security type"
+msgid "None (open)"
+msgstr "Ninguna (abierta)"
+
+msgid "WPA passwords are at least 8 characters"
+msgstr "Las contraseñas WPA tienen al menos 8 caracteres"
+
+msgid "Connection failed — check the password"
+msgstr "Error de conexión. Comprueba la contraseña"
+
+msgid "Password must be at least 8 characters"
+msgstr "La contraseña debe tener al menos 8 caracteres"
+
+msgid "Edit VPN provider"
+msgstr "Editar proveedor de VPN"
+
+msgid "Add VPN provider"
+msgstr "Añadir proveedor de VPN"
+
+msgid "Built-in names (wireguard, warp, tailscale, netbird) auto-fill their commands. For others, provide the connect/disconnect commands."
+msgstr "Los proveedores integrados (wireguard, warp, tailscale, netbird) rellenan los comandos automáticamente. Para los demás, indica cómo conectar y desconectar."
+
+msgid "Provider name"
+msgstr "Nombre del proveedor"
+
+msgid "Built-in id or a custom name"
+msgstr "ID integrado o nombre personalizado"
+
+msgid "Provider name is required"
+msgstr "Escribe el nombre del proveedor"
+
+msgid "Display name"
+msgstr "Nombre visible"
+
+msgid "Shown in the list"
+msgstr "Se muestra en la lista"
+
+msgctxt "network interface"
+msgid "Interface"
+msgstr "Interfaz"
+
+msgid "Network interface (for WireGuard / status checks)"
+msgstr "Interfaz de red para WireGuard o consultas de estado"
+
+msgid "Custom commands (optional)"
+msgstr "Comandos personalizados (opcionales)"
+
+msgid "Connect command"
+msgstr "Comando de conexión"
+
+msgid "Leave empty to use the built-in default"
+msgstr "Déjalo vacío para usar el predeterminado"
+
+msgid "Disconnect command"
+msgstr "Comando de desconexión"
+
+msgid "Delete"
+msgstr "Eliminar"
+
+msgctxt "button"
+msgid "Save"
+msgstr "Guardar"
+
+msgctxt "button"
+msgid "Add"
+msgstr "Añadir"
+
+msgid "All networks"
+msgstr "Todas las redes"
+
+msgctxt "network filter heading"
+msgid "Filters"
+msgstr "Filtros"
+
+msgctxt "network filter"
+msgid "Saved"
+msgstr "Guardadas"
+
+msgctxt "network filter"
+msgid "Secured"
+msgstr "Protegidas"
+
+msgctxt "network filter"
+msgid "5 GHz"
+msgstr "5 GHz"
+
+msgctxt "network filter"
+msgid "2.4 GHz"
+msgstr "2,4 GHz"
+
+msgid "Disconnect"
+msgstr "Desconectar"
+
+msgid "Connection"
+msgstr "Conexión"
+
+msgid "Status"
+msgstr "Estado"
+
+msgid "Speed"
+msgstr "Velocidad"
+
+msgid "IP address"
+msgstr "Dirección IP"
+
+msgid "Gateway"
+msgstr "Puerta de enlace"
+
+msgid "MAC address"
+msgstr "Dirección MAC"
+
+msgid "IPv4"
+msgstr "IPv4"
+
+msgid "IP assignment"
+msgstr "Asignación de IP"
+
+msgid "Automatic (DHCP)"
+msgstr "Automática (DHCP)"
+
+msgid "Automatic, DNS only"
+msgstr "Automática, solo DNS"
+
+msgctxt "ip configuration method"
+msgid "Manual"
+msgstr "Manual"
+
+msgid "Address (CIDR)"
+msgstr "Dirección (CIDR)"
+
+msgid "IP and prefix, e.g. 192.168.1.50/24"
+msgstr "IP y prefijo, p. ej., 192.168.1.50/24"
+
+msgid "Enter a valid address in CIDR notation"
+msgstr "Introduce una dirección CIDR válida"
+
+msgid "Enter a valid gateway address"
+msgstr "Introduce una puerta de enlace válida"
+
+msgid "DNS servers"
+msgstr "Servidores DNS"
+
+msgid "Comma-separated"
+msgstr "Separados por comas"
+
+msgid "Enter valid DNS server addresses"
+msgstr "Introduce direcciones DNS válidas"
+
+msgid "Apply"
+msgstr "Aplicar"
+
+msgid "Forget"
+msgstr "Olvidar"
+
+msgid "Signal"
+msgstr "Señal"
+
+msgctxt "wifi security type"
+msgid "Open"
+msgstr "Abierta"
+
+msgid "Frequency"
+msgstr "Frecuencia"
+
+msgid "%1 MHz"
+msgstr "%1 MHz"
+
+msgid "Behaviour"
+msgstr "Comportamiento"
+
+msgid "Connect automatically"
+msgstr "Conectar automáticamente"
+
+msgid "Join this network when it's in range"
+msgstr "Conectarse a esta red cuando esté al alcance"
+
+msgid "Saved networks"
+msgstr "Redes guardadas"
+
+msgid "No saved networks"
+msgstr "Sin redes guardadas"
+
+msgctxt "unknown wifi security"
+msgid "Unknown"
+msgstr "Desconocida"
+
+msgctxt "network connected with security"
+msgid "Connected • %1"
+msgstr "Conectado • %1"
+
+msgid "Wi-Fi"
+msgstr "Wi-Fi"
+
+msgid "Show all networks (%1)"
+msgstr "Ver todas las redes (%1)"
+
+msgid "VPN"
+msgstr "VPN"
+
+msgid "No VPN providers configured"
+msgstr "No hay proveedores de VPN configurados"
+
+msgid "Tap to select"
+msgstr "Pulsa para seleccionar"
+
+msgid "Disconnecting..."
+msgstr "Desconectando…"
+
+msgctxt "vpn state"
+msgid "Connected"
+msgstr "Conectada"
+
+msgid "Authentication required"
+msgstr "Se requiere autenticación"
+
+msgid "An error occurred"
+msgstr "Se ha producido un error"
+
+msgid "Selected"
+msgstr "Seleccionado"
+
+msgctxt "round-trip latency to the VPN endpoint"
+msgid "Current ping"
+msgstr "Latencia actual"
+
+msgid "%1 ms"
+msgstr "%1 ms"
+
+msgid "Add provider"
+msgstr "Añadir proveedor"
+
+msgid "General"
+msgstr "General"
+
+msgid "Show on hover"
+msgstr "Mostrar al pasar el cursor"
+
+msgid "Reveal when the cursor reaches the screen edge"
+msgstr "Mostrar al acercar el cursor al borde de la pantalla"
+
+msgid "Show clock seconds"
+msgstr "Mostrar segundos"
+
+msgid "Display seconds for the clock in the main panel"
+msgstr "Mostrar los segundos en el reloj del panel principal"
+
+msgid "Tabs"
+msgstr "Pestañas"
+
+msgid "Performance widgets"
+msgstr "Widgets de rendimiento"
+
+msgid "Drag threshold"
+msgstr "Umbral de arrastre"
+
+msgid "Pixels dragged before the dashboard opens"
+msgstr "Píxeles de arrastre para abrir el panel"
+
+msgid "Action prefix"
+msgstr "Prefijo de acciones"
+
+msgid "Prefix used to run actions in the launcher"
+msgstr "Prefijo para ejecutar acciones en el lanzador"
+
+msgid "Prefix must not be alphanumeric"
+msgstr "El prefijo no puede ser alfanumérico"
+
+msgid "Display"
+msgstr "Visualización"
+
+msgid "Max items shown"
+msgstr "Máximo de elementos visibles"
+
+msgid "Max wallpapers"
+msgstr "Máximo de fondos"
+
+msgid "Pixels dragged before the launcher opens"
+msgstr "Píxeles de arrastre para abrir el lanzador"
+
+msgid "Vim keybinds"
+msgstr "Atajos de Vim"
+
+msgid "Navigate results with Ctrl+hjkl"
+msgstr "Navegar por los resultados con Ctrl+hjkl"
+
+msgid "Enable dangerous actions"
+msgstr "Activar acciones peligrosas"
+
+msgid "Allow actions that shut down or log out"
+msgstr "Permitir apagar o cerrar sesión"
+
+msgid "Fuzzy search"
+msgstr "Búsqueda aproximada"
+
+msgid "Actions"
+msgstr "Acciones"
+
+msgid "Schemes"
+msgstr "Paletas"
+
+msgid "Variants"
+msgstr "Variantes"
+
+msgid "Wallpapers"
+msgstr "Fondos de pantalla"
+
+msgid "OSD"
+msgstr "Indicadores en pantalla"
+
+msgid "Show the on-screen display panel"
+msgstr "Mostrar el panel de indicadores"
+
+msgid "Hide delay"
+msgstr "Tiempo de espera"
+
+msgid "Time before the OSD closes (ms)"
+msgstr "Tiempo hasta ocultar el indicador (ms)"
+
+msgid "Sliders"
+msgstr "Controles deslizantes"
+
+msgid "Brightness"
+msgstr "Brillo"
+
+msgid "Show the screen brightness slider"
+msgstr "Mostrar el control de brillo de la pantalla"
+
+msgid "Microphone"
+msgstr "Micrófono"
+
+msgid "Show the microphone input slider"
+msgstr "Mostrar el control de entrada del micrófono"
+
+msgid "Sidebar"
+msgstr "Barra lateral"
+
+msgid "Pixels dragged before the sidebar opens"
+msgstr "Píxeles de arrastre para abrir la barra lateral"
+
+msgid "Active window"
+msgstr "Ventana activa"
+
+msgctxt "taskbar active window layout"
+msgid "Compact"
+msgstr "Compacto"
+
+msgctxt "taskbar active window: swap the title and class order"
+msgid "Inverted"
+msgstr "Invertido"
+
+msgid "Only show the active window title while hovering"
+msgstr "Mostrar el título de la ventana activa solo al pasar el cursor"
+
+msgid "Popout on hover"
+msgstr "Detalles al pasar el cursor"
+
+msgid "Show a window details popout when hovering"
+msgstr "Mostrar los detalles de la ventana al pasar el cursor"
+
+msgid "Clock"
+msgstr "Reloj"
+
+msgctxt "taskbar clock: draw a background behind the clock"
+msgid "Background"
+msgstr "Fondo"
+
+msgid "Show date"
+msgstr "Mostrar fecha"
+
+msgid "Show icon"
+msgstr "Mostrar icono"
+
+msgid "Show seconds"
+msgstr "Mostrar segundos"
+
+msgid "Lock keys"
+msgstr "Teclas de bloqueo"
+
+msgid "Keyboard layout"
+msgstr "Distribución del teclado"
+
+msgid "Speakers"
+msgstr "Altavoces"
+
+msgid "Status icons"
+msgstr "Iconos de estado"
+
+msgid "Visible icons"
+msgstr "Iconos visibles"
+
+msgid "Add entry"
+msgstr "Añadir entrada"
+
+msgid "Add new entry"
+msgstr "Añadir nueva entrada"
+
+msgid "Show a details popout when hovering the status icons"
+msgstr "Mostrar detalles al pasar el cursor por los iconos de estado"
+
+msgid "Tray"
+msgstr "Bandeja"
+
+msgctxt "taskbar tray: draw a background behind the tray"
+msgid "Background"
+msgstr "Fondo"
+
+msgid "Recolour icons"
+msgstr "Cambiar color de iconos"
+
+msgctxt "taskbar tray layout"
+msgid "Compact"
+msgstr "Compacta"
+
+msgid "Show the tray menu popout when hovering"
+msgstr "Mostrar el menú de la bandeja al pasar el cursor"
+
+msgid "Workspaces"
+msgstr "Espacios de trabajo"
+
+msgctxt "bar workspaces"
+msgid "Shown"
+msgstr "Visibles"
+
+msgid "Number of workspaces displayed"
+msgstr "Número de espacios de trabajo visibles"
+
+msgctxt "bar workspaces"
+msgid "Active indicator"
+msgstr "Indicador activo"
+
+msgctxt "bar workspaces"
+msgid "Active trail"
+msgstr "Estela del indicador"
+
+msgctxt "bar workspaces"
+msgid "Occupied background"
+msgstr "Fondo de espacios ocupados"
+
+msgctxt "bar workspaces"
+msgid "Show unoccupied"
+msgstr "Mostrar vacíos"
+
+msgid "Show workspaces that are inactive and empty"
+msgstr "Mostrar espacios de trabajo vacíos e inactivos"
+
+msgctxt "bar workspaces"
+msgid "Per monitor"
+msgstr "Por monitor"
+
+msgid "Hide workspaces not on the current monitor"
+msgstr "Ocultar los espacios de otros monitores"
+
+msgctxt "bar workspaces"
+msgid "Show windows"
+msgstr "Mostrar ventanas"
+
+msgid "Show icons of open windows on each workspace"
+msgstr "Mostrar los iconos de las ventanas abiertas en cada espacio"
+
+msgctxt "bar workspaces"
+msgid "Windows on special workspaces"
+msgstr "Ventanas en espacios especiales"
+
+msgctxt "bar workspaces"
+msgid "Max window icons"
+msgstr "Máximo de iconos de ventana"
+
+msgid "Taskbar"
+msgstr "Barra de tareas"
+
+msgid "Persistent"
+msgstr "Siempre visible"
+
+msgid "Keep the bar visible at all times"
+msgstr "Mantener la barra siempre visible"
+
+msgid "Reveal the bar when the cursor reaches the screen edge"
+msgstr "Mostrar la barra al acercar el cursor al borde de la pantalla"
+
+msgid "Pixels dragged before the bar reveals"
+msgstr "Píxeles de arrastre para mostrar la barra"
+
+msgid "Components"
+msgstr "Componentes"
+
+msgid "Indicators, window icons"
+msgstr "Indicadores e iconos de ventana"
+
+msgid "Title display, popout"
+msgstr "Título y detalles"
+
+msgid "System tray icons"
+msgstr "Iconos de la bandeja del sistema"
+
+msgid "Visible indicators"
+msgstr "Indicadores visibles"
+
+msgid "Date, icon, background"
+msgstr "Fecha, icono y fondo"
+
+msgid "Scroll actions"
+msgstr "Acciones de la rueda"
+
+msgid "Scroll over the workspace indicator to switch workspaces"
+msgstr "Usar la rueda sobre el indicador para cambiar de espacio"
+
+msgid "Volume"
+msgstr "Volumen"
+
+msgid "Scroll on the top half of the bar to adjust volume"
+msgstr "Usar la rueda en la mitad superior de la barra para ajustar el volumen"
+
+msgid "Scroll on the bottom half of the bar to adjust brightness"
+msgstr "Usar la rueda en la mitad inferior de la barra para ajustar el brillo"
+
+msgid "Utilities"
+msgstr "Utilidades"
+
+msgid "Show the utilities panel"
+msgstr "Mostrar el panel de utilidades"
+
+msgid "Cards"
+msgstr "Tarjetas"
+
+msgid "Keep awake"
+msgstr "Mantener activo"
+
+msgid "Show the idle inhibitor card"
+msgstr "Mostrar la tarjeta para evitar la suspensión"
+
+msgid "Screen recorder"
+msgstr "Grabador de pantalla"
+
+msgid "Show the screen recorder card"
+msgstr "Mostrar la tarjeta de grabación de pantalla"
+
+msgid "Quick toggles"
+msgstr "Ajustes rápidos"
+
+msgid "Show the quick toggles card"
+msgstr "Mostrar la tarjeta de ajustes rápidos"
+
+msgid "Toggle wireless networking"
+msgstr "Activar o desactivar la red inalámbrica"
+
+msgid "Toggle the Bluetooth adapter"
+msgstr "Activar o desactivar Bluetooth"
+
+msgid "Mute or unmute the default source"
+msgstr "Silenciar o activar la entrada predeterminada"
+
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Open the settings window"
+msgstr "Abrir la ventana de ajustes"
+
+msgid "Game mode"
+msgstr "Modo de juego"
+
+msgid "Toggle game mode"
+msgstr "Activar o desactivar el modo de juego"
+
+msgid "Live wallpaper"
+msgstr "Fondo animado"
+
+msgid "Play or pause the live wallpaper"
+msgstr "Reproducir o pausar el fondo animado"
+
+msgid "Do not disturb"
+msgstr "No molestar"
+
+msgid "Silence notifications"
+msgstr "Silenciar notificaciones"
+
+msgid "Connect or disconnect the VPN"
+msgstr "Conectar o desconectar la VPN"
+
+msgctxt "panel status"
+msgid "Enabled"
+msgstr "Activado"
+
+msgctxt "panel status"
+msgid "Disabled"
+msgstr "Desactivado"
+
+msgid "Always visible"
+msgstr "Siempre visible"
+
+msgid "Reveal on hover"
+msgstr "Mostrar al pasar el cursor"
+
+msgid "Reveal on drag"
+msgstr "Mostrar al arrastrar"
+
+msgctxt "show notifications over fullscreen apps"
+msgid "On"
+msgstr "Activado"
+
+msgctxt "show notifications over fullscreen apps"
+msgid "Off"
+msgstr "Desactivado"
+
+msgctxt "show toasts over fullscreen apps"
+msgid "Off"
+msgstr "Desactivado"
+
+msgctxt "show toasts over fullscreen apps: important ones only"
+msgid "Important"
+msgstr "Importantes"
+
+msgctxt "show toasts over fullscreen apps"
+msgid "On"
+msgstr "Activado"
+
+msgid "Show in fullscreen"
+msgstr "Mostrar en pantalla completa"
+
+msgid "Whether notifications appear over fullscreen apps"
+msgstr "Mostrar notificaciones sobre aplicaciones a pantalla completa"
+
+msgid "Expire automatically"
+msgstr "Caducidad automática"
+
+msgid "Dismiss notifications after their timeout"
+msgstr "Ocultar las notificaciones al finalizar su tiempo de espera"
+
+msgid "Open expanded"
+msgstr "Abrir expandidas"
+
+msgid "Show notifications expanded by default"
+msgstr "Mostrar las notificaciones expandidas por defecto"
+
+msgid "Default timeout"
+msgstr "Duración predeterminada"
+
+msgid "Time before a notification dismisses (ms)"
+msgstr "Tiempo hasta ocultar una notificación (ms)"
+
+msgid "Group preview count"
+msgstr "Vista previa por grupo"
+
+msgid "Notifications shown per group before collapsing"
+msgstr "Notificaciones visibles por grupo antes de contraerlo"
+
+msgid "Toasts"
+msgstr "Avisos breves"
+
+msgid "Whether toasts appear over fullscreen apps"
+msgstr "Mostrar avisos breves sobre aplicaciones a pantalla completa"
+
+msgid "Visible toasts"
+msgstr "Avisos visibles"
+
+msgid "Maximum number of toasts shown at once"
+msgstr "Número máximo de avisos simultáneos"
+
+msgid "Toast events"
+msgstr "Eventos con aviso"
+
+msgid "Charging changes"
+msgstr "Cambios de carga"
+
+msgid "Game mode changes"
+msgstr "Cambios del modo de juego"
+
+msgid "Do not disturb changes"
+msgstr "Cambios de No molestar"
+
+msgid "Audio output changes"
+msgstr "Cambios de salida de audio"
+
+msgid "Audio input changes"
+msgstr "Cambios de entrada de audio"
+
+msgid "Caps lock changes"
+msgstr "Cambios de Bloq Mayús"
+
+msgid "Num lock changes"
+msgstr "Cambios de Bloq Num"
+
+msgid "Keyboard layout changes"
+msgstr "Cambios de distribución del teclado"
+
+msgid "VPN changes"
+msgstr "Cambios de VPN"
+
+msgid "Now playing"
+msgstr "En reproducción"
+
+msgctxt "lyrics backend"
+msgid "Auto"
+msgstr "Automático"
+
+msgctxt "lyrics backend"
+msgid "Local"
+msgstr "Local"
+
+msgctxt "gpu type"
+msgid "Auto"
+msgstr "Automático"
+
+msgctxt "gpu type"
+msgid "Generic"
+msgstr "Genérico"
+
+msgctxt "gpu type"
+msgid "None"
+msgstr "Ninguno"
+
+msgid "Notifications, toasts, timeouts"
+msgstr "Notificaciones, avisos y duración"
+
+msgid "Polling"
+msgstr "Intervalos de consulta"
+
+msgid "Media refresh"
+msgstr "Actualización multimedia"
+
+msgid "How often the media position updates (ms)"
+msgstr "Intervalo de actualización de la posición de reproducción (ms)"
+
+msgid "System stats refresh"
+msgstr "Estadísticas del sistema"
+
+msgid "CPU, memory and GPU update interval (seconds)"
+msgstr "Intervalo de actualización de CPU, memoria y GPU (s)"
+
+msgid "Wi-Fi rescan"
+msgstr "Búsqueda de Wi-Fi"
+
+msgid "How often available networks are rescanned (seconds)"
+msgstr "Intervalo de búsqueda de redes disponibles (s)"
+
+msgid "Media & lyrics"
+msgstr "Multimedia y letras"
+
+msgid "Lyrics backend"
+msgstr "Proveedor de letras"
+
+msgid "Source used to fetch synced lyrics"
+msgstr "Fuente de las letras sincronizadas"
+
+msgid "Default player"
+msgstr "Reproductor predeterminado"
+
+msgid "Preferred media player when several are open"
+msgstr "Reproductor preferido cuando hay varios abiertos"
+
+msgctxt "default media player"
+msgid "Auto"
+msgstr "Automático"
+
+msgid "Input increments"
+msgstr "Incrementos de los controles"
+
+msgid "Volume step"
+msgstr "Paso de volumen"
+
+msgid "Amount the volume changes per scroll (%)"
+msgstr "Cambio de volumen por paso de rueda (%)"
+
+msgid "Brightness step"
+msgstr "Paso de brillo"
+
+msgid "Amount the brightness changes per scroll (%)"
+msgstr "Cambio de brillo por paso de rueda (%)"
+
+msgid "Max volume"
+msgstr "Volumen máximo"
+
+msgid "Upper limit for output volume (%)"
+msgstr "Límite del volumen de salida (%)"
+
+msgid "Service tuning"
+msgstr "Ajustes de servicios"
+
+msgid "Visualiser bars"
+msgstr "Barras del visualizador"
+
+msgid "Number of bars in the audio visualisers"
+msgstr "Número de barras de los visualizadores de audio"
+
+msgid "Smart colour scheme"
+msgstr "Paleta inteligente"
+
+msgid "Derive theme mode and variant from the wallpaper"
+msgstr "Elegir el modo y la variante del tema según el fondo"
+
+msgid "Monitoring: %1"
+msgstr "Monitorización: %1"
+
+msgid "Override for GPU type"
+msgstr "Seleccionar manualmente el tipo de GPU"
+
+msgid "Colours"
+msgstr "Colores"
+
+msgid "Browse"
+msgstr "Explorar"
+
+msgid "Select an image"
+msgstr "Elegir una imagen"
+
+msgid "Random"
+msgstr "Aleatorio"
+
+msgid "Featured wallpaper"
+msgstr "Fondo destacado"
+
+msgid "Local wallpapers"
+msgstr "Fondos locales"
+
+msgid "No local wallpapers found"
+msgstr "No hay fondos locales"
+
+msgid "Wallpaper disabled"
+msgstr "Fondo desactivado"
+
+msgid "Display wallpaper"
+msgstr "Mostrar fondo de pantalla"
+
+msgid "Transparency"
+msgstr "Transparencia"
+
+msgid "Base %1, layers %2"
+msgstr "Base %1, capas %2"
+
+msgid "Dark theme"
+msgstr "Tema oscuro"
+
+msgid "Nexus — %1"
+msgstr "Aetheris — %1"
+
+msgid "No body here! :/"
+msgstr "Sin contenido"
+
+msgctxt "notification count label, number shown separately"
+msgid "notification"
+msgid_plural "notifications"
+msgstr[0] "notificación"
+msgstr[1] "notificaciones"
+
+msgid "All up to date!"
+msgstr "¡Todo al día!"
+
+msgctxt "idle inhibitor"
+msgid "Keep awake"
+msgstr "Mantener activo"
+
+msgctxt "idle inhibitor"
+msgid "Preventing sleep mode"
+msgstr "Suspensión desactivada"
+
+msgctxt "idle inhibitor"
+msgid "Normal power management"
+msgstr "Gestión normal de energía"
+
+msgid "Active since %1"
+msgstr "Activo desde %1"
+
+msgctxt "recorder state"
+msgid "Paused"
+msgstr "En pausa"
+
+msgctxt "recorder state"
+msgid "Running..."
+msgstr "En curso…"
+
+msgctxt "recorder state"
+msgid "Ready"
+msgstr "Listo"
+
+msgid "Record fullscreen"
+msgstr "Grabar pantalla completa"
+
+msgctxt "recording mode"
+msgid "Fullscreen"
+msgstr "Pantalla completa"
+
+msgid "Record region"
+msgstr "Grabar región"
+
+msgctxt "recording mode"
+msgid "Region"
+msgstr "Región"
+
+msgid "Record fullscreen with sound"
+msgstr "Grabar pantalla completa con sonido"
+
+msgid "Record region with sound"
+msgstr "Grabar región con sonido"
+
+msgctxt "recording status"
+msgid "PAUSED"
+msgstr "EN PAUSA"
+
+msgctxt "recording status"
+msgid "REC"
+msgstr "GRAB"
+
+msgid "Recording for %1"
+msgstr "Grabando desde hace %1"
+
+msgid "Recordings"
+msgstr "Grabaciones"
+
+msgid "Recording at %1 %2"
+msgstr "Grabando a %1 %2"
+
+msgid "No recordings found"
+msgstr "No hay grabaciones"
+
+msgid "Delete recording?"
+msgstr "¿Eliminar grabación?"
+
+msgid "Recording '%1' will be permanently deleted."
+msgstr "Se eliminará «%1» de forma permanente."
+
+msgctxt "button"
+msgid "Delete"
+msgstr "Eliminar"
+
+msgid "Move to workspace"
+msgstr "Mover al espacio de trabajo"
+
+msgid "Tile"
+msgstr "En mosaico"
+
+msgid "Float"
+msgstr "Flotante"
+
+msgid "Unpin"
+msgstr "Desanclar"
+
+msgid "Pin"
+msgstr "Anclar"
+
+msgid "Kill"
+msgstr "Forzar cierre"
+
+msgid "No active client"
+msgstr "Sin ventana activa"
+
+msgctxt "window address"
+msgid "Address: %1"
+msgstr "Dirección: %1"
+
+msgctxt "window address"
+msgid "Address: unknown"
+msgstr "Dirección desconocida"
+
+msgid "Position: %1, %2"
+msgstr "Posición: %1, %2"
+
+msgid "Size: %1 x %2"
+msgstr "Tamaño: %1 × %2"
+
+msgid "Workspace: %1"
+msgstr "Espacio: %1"
+
+msgid "Workspace: unknown"
+msgstr "Espacio desconocido"
+
+msgid "Monitor: %1 (%2) at %3, %4"
+msgstr "Monitor: %1 (%2) en %3, %4"
+
+msgid "Monitor: unknown"
+msgstr "Monitor desconocido"
+
+msgid "Initial title: %1"
+msgstr "Título inicial: %1"
+
+msgid "Initial title: unknown"
+msgstr "Título inicial desconocido"
+
+msgid "Initial class: %1"
+msgstr "Clase inicial: %1"
+
+msgid "Initial class: unknown"
+msgstr "Clase inicial desconocida"
+
+msgid "Process id: %1"
+msgstr "ID del proceso: %1"
+
+msgid "Floating: yes"
+msgstr "Flotante: sí"
+
+msgid "Floating: no"
+msgstr "Flotante: no"
+
+msgid "Xwayland: yes"
+msgstr "XWayland: sí"
+
+msgid "Xwayland: no"
+msgstr "XWayland: no"
+
+msgid "Pinned: yes"
+msgstr "Anclada: sí"
+
+msgid "Pinned: no"
+msgstr "Anclada: no"
+
+msgid "Fullscreen state: off"
+msgstr "Pantalla completa: desactivada"
+
+msgid "Fullscreen state: maximised"
+msgstr "Pantalla completa: maximizada"
+
+msgid "Fullscreen state: on"
+msgstr "Pantalla completa: activada"
+
+msgid "Fullscreen state: unknown"
+msgstr "Pantalla completa: desconocida"
+
+msgid "Try switching to a window"
+msgstr "Prueba a cambiar de ventana"
+
+msgid "%1 on monitor %2 at %3, %4"
+msgstr "%1 en el monitor %2, posición %3, %4"
+
+msgctxt "temperature"
+msgid "%1°"
+msgstr "%1°"
+
+msgctxt "temperature"
+msgid "%1°F"
+msgstr "%1 °F"
+
+msgctxt "temperature"
+msgid "%1 K"
+msgstr "%1 K"
+
+msgctxt "temperature"
+msgid "%1°C"
+msgstr "%1 °C"
+
+msgid "%1 B"
+msgstr "%1 B"
+
+msgid "%1 KB"
+msgstr "%1 KB"
+
+msgid "%1 MB"
+msgstr "%1 MB"
+
+msgid "%1 GB"
+msgstr "%1 GB"
+
+msgid "%1 TB"
+msgstr "%1 TB"
+
+msgid "%1 KiB"
+msgstr "%1 KiB"
+
+msgid "%1 MiB"
+msgstr "%1 MiB"
+
+msgid "%1 GiB"
+msgstr "%1 GiB"
+
+msgid "%1 TiB"
+msgstr "%1 TiB"
+
+msgid "%1 B/s"
+msgstr "%1 B/s"
+
+msgid "%1 KB/s"
+msgstr "%1 KB/s"
+
+msgid "%1 MB/s"
+msgstr "%1 MB/s"
+
+msgid "%1 GB/s"
+msgstr "%1 GB/s"
+
+msgid "%1 TB/s"
+msgstr "%1 TB/s"
+
+msgid "%1 KiB/s"
+msgstr "%1 KiB/s"
+
+msgid "%1 MiB/s"
+msgstr "%1 MiB/s"
+
+msgid "%1 GiB/s"
+msgstr "%1 GiB/s"
+
+msgid "%1 TiB/s"
+msgstr "%1 TiB/s"
+
+msgctxt "used / total amount"
+msgid "%1 / %2"
+msgstr "%1 / %2"
+
+msgctxt "unknown audio stream"
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgctxt "unknown application audio stream"
+msgid "Unknown application"
+msgstr "Aplicación desconocida"
+
+msgctxt "unknown audio device"
+msgid "Unknown device"
+msgstr "Dispositivo desconocido"
+
+msgid "Audio output changed"
+msgstr "Salida de audio modificada"
+
+msgid "Now using: %1"
+msgstr "En uso: %1"
+
+msgid "Audio input changed"
+msgstr "Entrada de audio modificada"
+
+msgctxt "keyboard layout"
+msgid "Unknown"
+msgstr "Desconocida"
+
+msgid "Enterprise"
+msgstr "Empresarial"
+
+msgid "Enhanced Open"
+msgstr "Abierta mejorada"
+
+msgid "%1 Gbps"
+msgstr "%1 Gbps"
+
+msgid "%1 Mbps"
+msgstr "%1 Mbps"
+
+msgid "now"
+msgstr "ahora"
+
+msgctxt "abbreviated notification age, days"
+msgid "%1d"
+msgstr "%1 d"
+
+msgctxt "abbreviated notification age, hours"
+msgid "%1h"
+msgstr "%1 h"
+
+msgctxt "abbreviated notification age, minutes"
+msgid "%1m"
+msgstr "%1 min"
+
+msgid "Do not disturb enabled"
+msgstr "No molestar activado"
+
+msgid "Popup notifications are now disabled"
+msgstr "Notificaciones emergentes desactivadas"
+
+msgid "Do not disturb disabled"
+msgstr "No molestar desactivado"
+
+msgid "Popup notifications are now enabled"
+msgstr "Notificaciones emergentes activadas"
+
+msgctxt "track artist and title"
+msgid "%1 - %2"
+msgstr "%1 - %2"
+
+msgid "VPN connection failed"
+msgstr "Error al conectar la VPN"
+
+msgid "VPN disconnection failed"
+msgstr "Error al desconectar la VPN"
+
+msgid "Login required"
+msgstr "Inicia sesión"
+
+msgid "Machine authorisation required"
+msgstr "Se requiere autorización del equipo"
+
+msgid "Tailscale may not be running"
+msgstr "Es posible que Tailscale no esté activo"
+
+msgid "Failed to parse status"
+msgstr "No se pudo interpretar el estado"
+
+msgid "WARP registration required"
+msgstr "Es necesario registrarse en WARP"
+
+msgid "Unknown WARP status"
+msgstr "Estado de WARP desconocido"
+
+msgid "VPN connected"
+msgstr "VPN conectada"
+
+msgid "Connected to %1"
+msgstr "Conectado a %1"
+
+msgid "VPN disconnected"
+msgstr "VPN desconectada"
+
+msgid "Disconnected from %1"
+msgstr "Desconectado de %1"
+
+msgid "VPN authentication required"
+msgstr "Autenticación de VPN necesaria"
+
+msgctxt "vpn name and reason"
+msgid "%1: %2"
+msgstr "%1: %2"
+
+msgid "Unknown error"
+msgstr "Error desconocido"
+
+msgid "VPN error"
+msgstr "Error de VPN"
+
+msgid "WireGuard module not loaded. Run: %1"
+msgstr "Módulo de WireGuard sin cargar. Ejecuta: %1"
+
+msgid "Permission denied. Run in terminal: %1"
+msgstr "Permiso denegado. Ejecuta en la terminal: %1"
+
+msgid "Service not running (run: %1)"
+msgstr "Servicio inactivo (ejecuta %1)"
+
+msgid "Could not start %1. Is it installed?"
+msgstr "No se pudo iniciar %1. ¿Está instalado?"
+
+msgid "Could not connect to %1"
+msgstr "No se pudo conectar a %1"
+
+msgid "No weather"
+msgstr "Sin datos meteorológicos"
+
+msgctxt "weather location unavailable"
+msgid "Unknown city"
+msgstr "Ciudad desconocida"
+
+msgid "Clear"
+msgstr "Despejado"
+
+msgid "Partly cloudy"
+msgstr "Parcialmente nuboso"
+
+msgid "Overcast"
+msgstr "Cubierto"
+
+msgid "Fog"
+msgstr "Niebla"
+
+msgid "Drizzle"
+msgstr "Llovizna"
+
+msgid "Freezing drizzle"
+msgstr "Llovizna engelante"
+
+msgid "Light rain"
+msgstr "Lluvia débil"
+
+msgid "Rain"
+msgstr "Lluvia"
+
+msgid "Heavy rain"
+msgstr "Lluvia intensa"
+
+msgid "Light snow"
+msgstr "Nieve débil"
+
+msgid "Snow"
+msgstr "Nieve"
+
+msgid "Heavy snow"
+msgstr "Nieve intensa"
+
+msgid "Light snow showers"
+msgstr "Chubascos débiles de nieve"
+
+msgid "Heavy snow showers"
+msgstr "Chubascos intensos de nieve"
+
+msgid "Thunderstorm"
+msgstr "Tormenta"
+
+msgid "Thunderstorm with hail"
+msgstr "Tormenta con granizo"
+
+msgctxt "weather condition"
+msgid "Unknown"
+msgstr "Desconocido"
+
+msgid "%1%"
+msgstr "%1 %"
+
+msgctxt "uptime component separator"
+msgid ", "
+msgstr ", "
+
+msgid "%n minute"
+msgid_plural "%n minutes"
+msgstr[0] "%n minuto"
+msgstr[1] "%n minutos"
+
+msgid "Config loaded with %n issue."
+msgid_plural "Config loaded with %n issues."
+msgstr[0] "Configuración cargada con %n incidencia."
+msgstr[1] "Configuración cargada con %n incidencias."
+
+msgid "Config loaded successfully!"
+msgstr "Configuración cargada correctamente"
+
+msgid "Config loaded"
+msgstr "Configuración cargada"
+
+msgid "Failed to parse token config"
+msgstr "No se pudo interpretar la configuración de estilos"
+
+msgid "Failed to parse token config for %1"
+msgstr "No se pudo interpretar la configuración de estilos de %1"
+
+msgid "Failed to parse config"
+msgstr "No se pudo interpretar la configuración"
+
+msgid "Failed to parse config for %1"
+msgstr "No se pudo interpretar la configuración de %1"
+
+msgid "Failed to save config"
+msgstr "No se pudo guardar la configuración"
+
+msgid "Failed to save config for %1"
+msgstr "No se pudo guardar la configuración de %1"
+
+msgid "error: %1"
+msgstr "error: %1"
+
+msgid "warning: %1"
+msgstr "aviso: %1"
+
+msgid "Caps lock is currently enabled"
+msgstr "Bloq Mayús está activado"
+
+msgid "Caps lock is currently disabled"
+msgstr "Bloq Mayús está desactivado"
+
+msgid "Num lock is currently enabled"
+msgstr "Bloq Num está activado"
+
+msgid "Num lock is currently disabled"
+msgstr "Bloq Num está desactivado"
+
+msgid "Keyboard layout changed"
+msgstr "Distribución de teclado modificada"
+
+msgid "Layout changed to: %1"
+msgstr "Nueva distribución: %1"
+
+msgid "Hibernate failed"
+msgstr "Error de hibernación"
+
+msgid "Enable hibernation to use this feature."
+msgstr "Activa la hibernación para usar esta función."
+
+msgid "Expected an integer, got the real %1"
+msgstr "Se esperaba un entero y se recibió el número real %1"
+
+msgid "Integer %1 is out of range, expected between %2 and %3"
+msgstr "El entero %1 debe estar entre %2 y %3"
+
+msgid "Could not convert %1 to %2"
+msgstr "No se pudo convertir %1 a %2"
+
+msgid "Invalid enum value %1. Expected one of %2"
+msgstr "Valor %1 no válido. Valores admitidos: %2"
+
+msgctxt "expected type"
+msgid "a boolean"
+msgstr "un booleano"
+
+msgctxt "expected type"
+msgid "an integer"
+msgstr "un entero"
+
+msgctxt "expected type"
+msgid "a number"
+msgstr "un número"
+
+msgctxt "expected type"
+msgid "a string"
+msgstr "una cadena"
+
+msgctxt "expected type"
+msgid "an array"
+msgstr "una matriz"
+
+msgctxt "expected type"
+msgid "an object"
+msgstr "un objeto"
+
+msgctxt "received type"
+msgid "null"
+msgstr "null"
+
+msgctxt "received type"
+msgid "a boolean"
+msgstr "un booleano"
+
+msgctxt "received type"
+msgid "a number"
+msgstr "un número"
+
+msgctxt "received type"
+msgid "a string"
+msgstr "una cadena"
+
+msgctxt "received type"
+msgid "an array"
+msgstr "una matriz"
+
+msgctxt "received type"
+msgid "an object"
+msgstr "un objeto"
+
+msgctxt "received type"
+msgid "nothing"
+msgstr "nada"
+
+msgid "Expected %1 or %2, got %3"
+msgstr "Se esperaba %1 o %2 y se recibió %3"
+
+msgid "Expected %1, %2 or %3, got %4"
+msgstr "Se esperaba %1, %2 o %3 y se recibió %4"
+
+msgid "Expected one of: %1, %2, %3, %4; got %5"
+msgstr "Se esperaba %1, %2, %3 o %4 y se recibió %5"
+
+msgid "Expected %1, got %2"
+msgstr "Se esperaba %1 y se recibió %2"
+
+msgid "Global options should not be defined in overlay files"
+msgstr "No definas opciones globales en archivos de superposición"
+
+msgid "Unknown option %1"
+msgstr "Opción desconocida: %1"
+
+msgid "Failed to open: %1"
+msgstr "No se pudo abrir: %1"
+
+msgid "Failed to parse: %1"
+msgstr "No se pudo interpretar: %1"
+
+msgid "Failed to create parent directory"
+msgstr "No se pudo crear el directorio superior"
+
+msgid "Failed to write: %1"
+msgstr "No se pudo escribir: %1"
+
+msgid "Low battery"
+msgstr "Batería baja"
+
+msgid "You might want to plug in a charger"
+msgstr "Conecta el cargador cuando puedas"
+
+msgid "Did you see the previous message?"
+msgstr "¿Has visto el aviso anterior?"
+
+msgid "You should probably plug in a charger <b>now</b>"
+msgstr "Conecta el cargador <b>ahora</b>"
+
+msgid "Critical battery level"
+msgstr "Nivel de batería crítico"
+
+msgid "PLUG THE CHARGER RIGHT NOW!!"
+msgstr "¡Conecta el cargador de inmediato!"
+
+msgctxt "launcher action"
+msgid "Calculator"
+msgstr "Calculadora"
+
+msgid "Do simple maths equations (powered by Qalc)"
+msgstr "Realizar cálculos sencillos con Qalc"
+
+msgctxt "launcher action"
+msgid "Scheme"
+msgstr "Paleta"
+
+msgid "Change the current colour scheme"
+msgstr "Cambiar la paleta de colores actual"
+
+msgctxt "launcher action"
+msgid "Wallpaper"
+msgstr "Fondo"
+
+msgid "Change the current wallpaper"
+msgstr "Cambiar el fondo de pantalla"
+
+msgctxt "launcher action"
+msgid "Variant"
+msgstr "Variante"
+
+msgid "Change the current scheme variant"
+msgstr "Cambiar la variante de la paleta actual"
+
+msgctxt "launcher action"
+msgid "Random"
+msgstr "Aleatorio"
+
+msgid "Switch to a random wallpaper"
+msgstr "Elegir un fondo al azar"
+
+msgctxt "launcher action"
+msgid "Light"
+msgstr "Claro"
+
+msgid "Change the scheme to light mode"
+msgstr "Activar el modo claro"
+
+msgctxt "launcher action"
+msgid "Dark"
+msgstr "Oscuro"
+
+msgid "Change the scheme to dark mode"
+msgstr "Activar el modo oscuro"
+
+msgctxt "launcher action"
+msgid "Shutdown"
+msgstr "Apagar"
+
+msgid "Shutdown the system"
+msgstr "Apagar el equipo"
+
+msgctxt "launcher action"
+msgid "Reboot"
+msgstr "Reiniciar"
+
+msgid "Reboot the system"
+msgstr "Reiniciar el equipo"
+
+msgctxt "launcher action"
+msgid "Logout"
+msgstr "Cerrar sesión"
+
+msgid "Log out of the current session"
+msgstr "Salir de la sesión actual"
+
+msgctxt "launcher action"
+msgid "Lock"
+msgstr "Bloquear"
+
+msgid "Lock the current session"
+msgstr "Bloquear la sesión actual"
+
+msgctxt "launcher action"
+msgid "Sleep"
+msgstr "Suspender"
+
+msgid "Suspend then hibernate"
+msgstr "Suspender y después hibernar"
+
+msgctxt "launcher action"
+msgid "Settings"
+msgstr "Ajustes"
+
+msgid "Configure the shell"
+msgstr "Abrir los ajustes de Aetheris"

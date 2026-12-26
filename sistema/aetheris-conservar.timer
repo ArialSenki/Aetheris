@@ -1,0 +1,11 @@
+[Unit]
+Description=Comprobar las actualizaciones de Aetheris que se hicieron fuera de sesión
+
+[Timer]
+OnStartupSec=90s
+OnUnitInactiveSec=6h
+AccuracySec=30s
+Unit=aetheris-conservar.service
+
+[Install]
+WantedBy=timers.target

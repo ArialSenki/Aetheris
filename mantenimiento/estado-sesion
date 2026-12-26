@@ -1,0 +1,35 @@
+#!/usr/bin/python -I
+"""Diagnóstico de solo lectura. No inicia ni detiene la barra."""
+from pathlib import Path
+import json, os, subprocess as sp, sys
+home=Path.home()
+root=Path(__file__).resolve().parents[2]
+q=home/'.config/quickshell/aetheris'
+def run(*cmd):
+    return sp.check_output(cmd,text=True,timeout=6,stderr=sp.STDOUT).strip()
+def need(ok,msg):
+    if not ok: raise RuntimeError(msg)
+    print('✓',msg)
+def main():
+    need(os.environ.get('AETHERIS_SESSION')==str(root),'Sesión de Aetheris identificada')
+    rows=json.loads(run('qs','-c','aetheris','list','-j'))
+    need(len(rows)==1,'Una sola instancia de Aetheris')
+    need(Path(rows[0]['config_path']).resolve()==(q/'shell.qml').resolve(),'Configuración de Aetheris identificada')
+    proc=Path('/proc')/str(int(rows[0]['pid']))
+    need(proc.stat().st_uid==os.getuid(),'La barra pertenece a tu cuenta')
+    need(any(l.split()==['NoNewPrivs:','0'] for l in (proc/'status').read_text().splitlines()),'Permisos de la barra compatibles con PAM')
+    maps=(proc/'maps').read_text()
+    plugins=[l.split()[-1] for l in maps.splitlines() if 'libcaelestia-' in l]
+    need(plugins and all(p.startswith(str(root/'lib/qt6/qml')+'/') for p in plugins),'Módulos Qt del fork cargados localmente')
+    need(run('qs','-c','aetheris','ipc','call','lock','isLocked')=='false','IPC operativo y pantalla desbloqueada')
+    need(all(run('systemctl','--user','is-active',unit)=='active' for unit in ('aetheris-conservar.path','aetheris-conservar.timer','aetheris-copias.timer')),'Servicios de mantenimiento activos')
+    for m in json.loads(run('hyprctl','-j','monitors')):
+        print(m['name'],str(m['width'])+' × '+str(m['height']),round(m['refreshRate'],2),'Hz')
+    need(run('wpctl','get-volume','@DEFAULT_AUDIO_SINK@').startswith('Volume:'),'Salida de audio disponible')
+    need((home/'.local/state/aetheris/wallpaper/current').is_file(),'Fondo de escritorio disponible')
+    need((q/'assets/pam.d/passwd').read_bytes()==(root/'share/aetheris/shell/assets/pam.d/passwd').read_bytes(),'Política de acceso intacta')
+    print('No se ha solicitado contraseña ni bloqueado la pantalla.')
+if __name__=='__main__':
+    try:main()
+    except (RuntimeError,ValueError,OSError,KeyError,sp.SubprocessError) as e:
+        sys.exit('Revisión incompleta. '+str(e))

@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export TMPDIR="$PWD/tmp"
+export XDG_CACHE_HOME="$PWD/cache"
+mkdir -p tmp cache
+cmake -S shell -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_INSTALL_PREFIX="$PWD/stage" -DVERSION=1.0.0 -DGIT_REVISION="$(git -C shell rev-parse --short HEAD)" -DDISTRIBUTOR=Aetheris -DCMAKE_INSTALL_RPATH='$ORIGIN' -DCMAKE_AUTOGEN_PARALLEL=2
+nice -n 10 cmake --build build --parallel 2
+cmake --install build
+install -Dm644 shell/LICENSE stage/share/licenses/aetheris-shell/LICENSE
+install -Dm644 shell/plugin/3rdparty/rgbcx/LICENSE stage/share/licenses/aetheris-shell/rgbcx/LICENSE
+install -Dm644 shell/assets/google-sans-flex/LICENSE stage/share/licenses/aetheris-shell/google-sans-flex/LICENSE
+./compilar-idioma
+./compilar-cli
+./empaquetar

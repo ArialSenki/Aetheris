@@ -1,0 +1,21 @@
+#!/usr/bin/python -I
+from pathlib import Path
+import shutil, os, sys, json, hashlib, subprocess
+root=Path(__file__).resolve().parent
+prefix=root/'stage'
+for src,dest in [('mantenimiento','lib/mantenimiento'),('sistema','share/aetheris/sistema')]:
+    shutil.copytree(root/src,prefix/dest,dirs_exist_ok=True,ignore=shutil.ignore_patterns('__pycache__'))
+(prefix/'share/aetheris/VERSION').write_text('1.0.0-rc2\n')
+(prefix/'share/aetheris/REVISION').write_text(subprocess.check_output(['git','-C',root,'rev-parse','HEAD'],text=True))
+shutil.copy2(root/"sesion",prefix/"bin/sesion")
+shutil.copy2(root/"servicios",prefix/"bin/servicios")
+subprocess.run(['/usr/bin/cc','-Wall','-Wextra','-O2','-D_FORTIFY_SOURCE=3','-fstack-protector-strong','-Wl,-z,relro,-z,now',root/'herramientas/prueba-pam.c','-lpam','-lpam_misc','-o',prefix/'lib/mantenimiento/prueba-pam'],check=True)
+bridge=prefix/'lib/mantenimiento/minimizar.so'
+bridge.unlink(missing_ok=True)
+if shutil.which('pkg-config') and subprocess.call(['pkg-config','--exact-version=0.57.2','hyprland']) == 0:
+    subprocess.run([root/'herramientas/compilar-minimizar',bridge],check=True)
+files={}
+for p in prefix.rglob('*'):
+    if p.is_file() and p.name!='INTEGRIDAD.json':
+        files[str(p.relative_to(prefix))]=hashlib.sha256(p.read_bytes()).hexdigest()
+(prefix/'INTEGRIDAD.json').write_text(json.dumps(files,sort_keys=True,indent=2))

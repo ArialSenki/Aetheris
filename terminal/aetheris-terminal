@@ -1,0 +1,8 @@
+#!/usr/bin/bash
+# Mantiene los argumentos originales (-e, --hold, títulos específicos y comandos).
+set -eu
+ini="$HOME/.config/aetheris/terminal/foot.ini"
+if [[ -n ${AETHERIS_SESSION:-} && -r $ini ]]; then
+    exec /usr/bin/foot --config="$ini" "$@"
+fi
+exec /usr/bin/foot "$@"

@@ -1,0 +1,70 @@
+#!/usr/bin/python -I
+"""Instala en paralelo, sin modificar Hyprland ni arrancar el escritorio."""
+from pathlib import Path
+import tempfile,hashlib,subprocess as sp,sys,runpy,shutil,json,os,re
+os.umask(0o077)
+repo=Path(__file__).resolve().parent
+src=repo/'stage'
+h=Path.home()
+dst=h/'.local/opt/aetheris/1.0.0-rc2'
+q=h/'.config/quickshell/aetheris'
+state=h/'.local/state/aetheris-respaldo'
+def require(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def verify_package():
+    expected=json.loads((src/'INTEGRIDAD.json').read_text())
+    actual={str(f.relative_to(src)):hashlib.sha256(f.read_bytes()).hexdigest() for f in src.rglob('*') if f.is_file() and f.name!='INTEGRIDAD.json'}
+    require(expected==actual,'La distribución está incompleta o modificada.')
+    for f in src.rglob('*'):
+        if f.is_symlink():require(f.resolve().is_relative_to(src),'Enlace externo inesperado')
+    require(re.fullmatch(r'/[a-zA-Z0-9._/-]+',str(dst)), 'Usa una ruta de instalación sin espacios o caracteres especiales.')
+def install():
+    verify_package()
+    settings=h/'.config/aetheris'
+    userstate=h/'.local/state/aetheris'
+    for path in [dst,q,state,settings,userstate]:
+        require(not path.exists() and not path.is_symlink(),f'Ya existe {path}. Se conserva sin cambios.')
+        path.parent.mkdir(parents=True,exist_ok=True)
+    created=[]
+    try:
+        with tempfile.TemporaryDirectory(dir=dst.parent) as tmp:
+            root=Path(tmp)/'release'
+            shutil.copytree(src,root,symlinks=True)
+            for f in root.rglob('*'):
+                if f.is_symlink() or not f.is_file():continue
+                if f.suffix not in ['.qml','.service','.path','.timer'] and f.name not in ['conservar','gestion','comprobar-bloqueo']:continue
+                data=f.read_bytes()
+                if b'@AETHERIS@' in data:f.write_bytes(data.replace(b'@AETHERIS@',os.fsencode(dst)))
+            (root/'INTEGRIDAD.json').rename(root/'INTEGRIDAD-origen.json')
+            manifest={str(f.relative_to(root)):hashlib.sha256(f.read_bytes()).hexdigest() for f in root.rglob('*') if f.is_file()}
+            (root/'INTEGRIDAD.json').write_text(json.dumps(manifest,sort_keys=True,indent=2))
+            root.rename(dst);created.append(dst)
+        source=dst/'share/aetheris/shell'
+        with tempfile.TemporaryDirectory(dir=q.parent) as tmp:
+            tmp=Path(tmp)/'qml'
+            shutil.copytree(source,tmp)
+            tmp.rename(q);created.append(q)
+        for folder in [state,settings,userstate]:
+            folder.mkdir();created.append(folder)
+        runpy.run_path(str(repo/'perfil.py'))['migrate'](h,dst,settings,userstate)
+        for f in (q/'assets/pam.d').iterdir():
+            if f.read_bytes()!=(h/'.config/quickshell/caelestia/assets/pam.d'/f.name).read_bytes():
+                raise RuntimeError('El perfil PAM es distinto. Revisar antes de continuar.')
+        sp.run([repo/'tests/test-ui',q,dst/'lib/qt6/qml','--packaged','--version','1.0.0'],check=True)
+        g=runpy.run_path(str(dst/'lib/mantenimiento/gestion'))
+        c=g['core']
+        require(c['Q']==q and c['D']==state and c['U']==source,'Rutas de mantenimiento incorrectas')
+        c['verify'](q)
+        c['atomic'](state/'versiones',c['versions']())
+        c['atomic'](state/'estado','Validado · perfil local preparado\n'+c['versions']())
+        with g['lock']():
+            name=g['save']('manual')
+            g['verify_backup'](state/name)
+        sp.run([repo/'verificar',dst],check=True)
+        print('Perfil preparado, sin cambios de sesión:',dst)
+    except BaseException:
+        for path in reversed(created):shutil.rmtree(path)
+        raise
+if __name__=='__main__':
+    require(len(sys.argv)==1,'Ejecuta ./preparar sin argumentos')
+    install()

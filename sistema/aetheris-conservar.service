@@ -1,0 +1,10 @@
+[Unit]
+Description=Comprobar y conservar la personalización de Aetheris
+ConditionPathExists=%h/.config/quickshell/aetheris/shell.qml
+
+[Service]
+Type=oneshot
+UMask=0077
+NoNewPrivileges=yes
+TimeoutStartSec=270
+ExecStart=@AETHERIS@/lib/mantenimiento/conservar actualizar

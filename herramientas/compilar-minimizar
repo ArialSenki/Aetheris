@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Build only. Loading belongs to the session manager after its own ABI check.
+set -euo pipefail
+if [[ $# != 1 || $1 != *.so ]]; then
+    echo "Uso: $0 RUTA_DE_SALIDA.so" >&2
+    exit 2
+fi
+root=$(cd -- "$(dirname -- "$0")" && pwd)
+pkg-config --exact-version=0.57.2 hyprland || {
+    echo 'La integración de minimizar requiere las cabeceras de Hyprland 0.57.2.' >&2
+    exit 1
+}
+read -r -a flags <<< "$(pkg-config --cflags hyprland)"
+tmp=$(mktemp -- "$1.XXXXXXXX")
+trap 'rm -f -- "$tmp"' EXIT
+g++ -std=c++23 -O2 -fPIC -shared -fvisibility=hidden -fno-gnu-unique \
+    "${flags[@]}" "$root/minimizar.cpp" -o "$tmp"
+chmod 755 "$tmp"
+mv -fT -- "$tmp" "$1"

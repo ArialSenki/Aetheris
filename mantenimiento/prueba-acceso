@@ -1,0 +1,6 @@
+#!/usr/bin/bash
+# Solo en la terminal del usuario actual. Ningún dato se redirige a ficheros.
+set -euo pipefail
+dir="$(dirname "$(realpath "$0")")"
+"$dir/estado-sesion"
+exec "$dir/prueba-pam" "$@"

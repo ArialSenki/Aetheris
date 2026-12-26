@@ -1,0 +1,33 @@
+#!/usr/bin/python -I
+"""Load only the reviewed compositor build, once at Aetheris startup."""
+from pathlib import Path
+import json
+import os
+import subprocess
+import sys
+
+REVISION = "11cbc6c577b84ffb1edf4df3fc5b6128c3ae6947"
+plugin = Path(__file__).resolve().with_name("minimizar.so")
+
+def ctl(*args):
+    return subprocess.check_output(["/usr/bin/hyprctl", *args], text=True, timeout=4)
+
+def main():
+    if not os.getenv("HYPRLAND_INSTANCE_SIGNATURE") or not os.getenv("AETHERIS_SESSION"):
+        return
+    if not plugin.is_file() or plugin.parent != Path(os.environ["AETHERIS_SESSION"]).resolve() / "lib/mantenimiento":
+        return
+    if (Path.home() / ".config/aetheris/sin-minimizar-nativo").exists():
+        return
+    version = json.loads(ctl("-j", "version"))
+    if version.get("commit") != REVISION or version.get("dirty") is not False:
+        return
+    def loaded():
+        return any(p.get("name") == "aetheris-minimizar" for p in json.loads(ctl("-j", "plugin", "list")))
+    if not loaded():
+        ctl("plugin", "load", str(plugin))
+        if not loaded():
+            sys.exit("Aetheris no pudo activar los botones nativos. Alt + F9 sigue disponible.")
+
+if __name__ == "__main__":
+    main()

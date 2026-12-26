@@ -1,0 +1,43 @@
+#!/usr/bin/python -I
+"""Pruebas del perfil instalado, sin abrir ventanas ni alterar las preferencias."""
+from pathlib import Path
+import tempfile, os, shutil, subprocess as sp, json
+home = Path.home()
+cfg = home/'.config/aetheris'
+launcher = home/'.local/bin/aetheris-terminal'
+assert json.loads((cfg/'shell.json').read_text())['general']['apps']['terminal'] == [str(launcher)]
+assert sp.check_output(['lua','-e',f'print(dofile("{cfg}/hypr-vars.lua").terminal)'],text=True).strip()==str(launcher)
+for active in (True,False):
+    env=os.environ.copy()
+    env.pop('AETHERIS_SESSION',None)
+    if active: env['AETHERIS_SESSION']='prueba'
+    sp.run([launcher,'--check-config'],check=True,env=env)
+print('Correcto · Foot normal y de Aetheris, shell.json y Lua')
+with tempfile.TemporaryDirectory() as name:
+    h=Path(name)
+    for rel in ['.config/fish/config.fish','.config/fish/conf.d/aetheris.fish',
+                '.config/fish/functions/fish_greeting.fish','.config/aetheris/terminal/perfil.fish',
+                '.local/state/aetheris/sequences.txt']:
+        p=h/rel
+        p.parent.mkdir(parents=True,exist_ok=True)
+        if (home/rel).is_file(): shutil.copyfile(home/rel,p)
+    env.update(HOME=name,TERM='foot',NO_COLOR='1')
+    env.pop('SSH_TTY',None)
+    for key,folder in [('CONFIG','.config'),('STATE','.local/state'),('CACHE','.cache'),('DATA','.local/share')]:
+        env['XDG_'+key+'_HOME']=str(h/folder)
+    for test in ('local','ssh','otra sesión','no interactivo','estrecha','paleta'):
+        opts=env.copy()
+        if test!='otra sesión': opts['AETHERIS_SESSION']='prueba'
+        if test=='ssh': opts['SSH_TTY']='/dev/pts/1'
+        if test=='paleta': opts.pop('NO_COLOR')
+        args=['fish']
+        if test!='no interactivo': args.append('-i')
+        width=34 if test=='estrecha' else 90
+        cmd=f'set -g COLUMNS {width}; if functions -q aetheris-ayuda; echo ACTIVO; fish_greeting; fish_title secreto; aetheris-ayuda; else; echo INACTIVO; end'
+        result=sp.run(args+['-c',cmd],env=opts,cwd=h,capture_output=True,text=True,timeout=10,check=True)
+        if test in ('local','estrecha','paleta'):
+            assert 'INACTIVO' not in result.stdout and '✦  Aetheris' in result.stdout and 'Aetheris · ~' in result.stdout and 'secreto' not in result.stdout
+            assert ('aetheris-ayuda' in result.stdout)==(width>=64)
+        else:
+            assert 'INACTIVO' in result.stdout
+        print('Correcto · Fish',test)

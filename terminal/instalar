@@ -1,0 +1,72 @@
+#!/usr/bin/python -I
+"""Instala solo el perfil de terminal y los dos selectores de Aetheris."""
+from pathlib import Path
+import pwd,re,os,json,shutil,tempfile,subprocess as sp,datetime
+os.umask(0o077)
+h=Path.home()
+r=Path(__file__).resolve().parent
+cfg=h/'.config/aetheris'
+term=cfg/'terminal'
+launcher=h/'.local/bin/aetheris-terminal'
+hook=h/'.config/fish/conf.d/aetheris.fish'
+lua=cfg/'hypr-vars.lua'
+settings=cfg/'shell.json'
+def need(ok,msg):
+    if not ok: raise RuntimeError(msg)
+def write(dest,blob,mode):
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=dest.parent,delete=False) as t:
+        t.write(blob);t.flush();os.fchmod(t.fileno(),mode);os.fsync(t.fileno())
+    Path(t.name).replace(dest)
+for p in (launcher,hook,term/'perfil.fish',term/'foot.ini'):
+    need(not os.path.lexists(p),str(p)+' ya existe. Se conserva intacto.')
+for p in (lua,settings,h/'.config/foot/foot.ini'):
+    need(p.is_file() and p==p.resolve(),'Ruta imprevista '+str(p))
+need(os.getuid() != 0 and os.getuid() == os.geteuid()
+     and h == h.resolve() == Path(pwd.getpwuid(os.getuid()).pw_dir)
+     and re.fullmatch(r'/home/[a-zA-Z0-9._-]+', str(h)),
+     'Usa una cuenta normal con directorio personal en /home y sin caracteres especiales.')
+desktop=h/'.local/share/applications/foot.desktop'
+need(not desktop.is_symlink(),'Revisar el acceso de Foot')
+original={p:p.read_bytes() for p in (lua,settings,desktop) if p.exists()}
+data=json.loads(original[settings])
+need(data['general']['apps']['terminal']==['foot'],'Respetar el terminal elegido por el usuario')
+data['general']['apps']['terminal']=[str(launcher)]
+src=original[lua].decode()
+need(src.startswith('return { ') and 'terminal =' not in src,'Revisar el programa de terminal elegido por el usuario')
+src=src.replace('return { ','return { terminal = "'+str(launcher)+'", ',1)
+sources={
+    desktop:(r/"foot.desktop").read_bytes().replace(b'@HOME@',os.fsencode(h)),
+    hook:(r/'aetheris.fish').read_bytes(),
+    term/'perfil.fish':(r/'perfil.fish').read_bytes(),
+    term/'foot.ini':(r/'foot.ini').read_bytes().replace(b'@HOME@',os.fsencode(h)),
+    launcher:(r/'aetheris-terminal').read_bytes(),
+    lua:src.encode(),
+    settings:(json.dumps(data,ensure_ascii=False,indent=4)+'\n').encode()
+}
+with tempfile.TemporaryDirectory() as name:
+    for dest,blob in sources.items():
+        p=Path(name)/dest.name
+        p.write_bytes(blob)
+        cmd={'.fish':['fish','--no-execute'],'.ini':['foot','--check-config','--config'],'.lua':['luac','-p'],'':['bash','-n']}.get(p.suffix)
+        if cmd:sp.run(cmd+[p],check=True)
+backup=h/'.local/state/aetheris-terminal'/datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+backup.mkdir(parents=True)
+for p in original:shutil.copy2(p,backup/p.name)
+print('Respaldo',backup)
+created=[]
+try:
+    for p,blob in sources.items():
+        if p in original:need(p.read_bytes()==original[p],'Las preferencias cambiaron durante la instalación.')
+        write(p,blob,0o700 if p==launcher else 0o600)
+        created.append(p)
+        need(p.read_bytes()==blob,'Error de escritura')
+    sp.run([launcher,'--check-config'],check=True)
+    ok=sp.check_output(['lua','-e','local opts=dofile("'+str(lua)+'");print(opts.terminal)'],text=True).strip()
+    need(ok==str(launcher),'No se reconoció el terminal en Hyprland.')
+except BaseException:
+    for p in reversed(created):
+        if p in original:shutil.copy2(backup/p.name,p)
+        else:p.unlink(missing_ok=True)
+    raise
+print('Validado el perfil de Foot, Fish y el acceso de Aetheris.')

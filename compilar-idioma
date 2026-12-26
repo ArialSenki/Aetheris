@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export TMPDIR="$PWD/tmp"
+export XDG_CACHE_HOME="$PWD/cache"
+dest="$PWD/stage/lib/qt6/qml/Castellano"
+mkdir -p tmp cache build/idioma "$dest"
+msgfmt --check-format --statistics idioma/es_ES.po -o build/idioma/es_ES.mo
+cp idioma/es.qrc build/idioma/
+cp idioma/Castellano/plugin.cpp build/idioma/
+cd build/idioma
+read -r -a inc < <(pkg-config --cflags Qt6Qml)
+/usr/lib/qt6/moc "${inc[@]}" plugin.cpp -o plugin.moc
+/usr/lib/qt6/rcc --name castellano es.qrc -o recursos.cpp
+read -r -a flags < <(pkg-config --cflags --libs Qt6Qml)
+nice -n 10 c++ -std=c++20 -O2 -shared -fPIC plugin.cpp recursos.cpp -o libcastellano.so "${flags[@]}"
+install -m755 libcastellano.so "$dest"
+install -m644 ../../idioma/Castellano/qmldir "$dest"

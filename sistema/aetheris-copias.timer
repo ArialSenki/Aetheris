@@ -1,0 +1,8 @@
+[Unit]
+Description=Comprobar el calendario de copias de Aetheris
+[Timer]
+OnCalendar=hourly
+Persistent=yes
+OnStartupSec=180
+[Install]
+WantedBy=timers.target

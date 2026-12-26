@@ -1,0 +1,11 @@
+[Unit]
+Description=Aetheris · FPS en segundo plano
+PartOf=graphical-session.target
+
+[Service]
+Type=simple
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/bin/python -I @AETHERIS@/lib/mantenimiento/fps.py
+Restart=on-failure
+RestartSec=3

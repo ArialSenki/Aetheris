@@ -1,0 +1,63 @@
+#!/usr/bin/python -I
+"""Pruebas de instalación y recuperación con un HOME sintético y XDG separado."""
+from pathlib import Path
+import tempfile, os, sys, shutil, runpy, subprocess as sp, json, hashlib, time
+r=Path(__file__).resolve().parent
+h=Path.home()
+os.umask(0o077)
+def fingerprints(root):
+    return {str(f.relative_to(root)):(os.readlink(f) if f.is_symlink() else hashlib.sha256(f.read_bytes()).hexdigest()) for f in root.rglob('*') if f.is_file() or f.is_symlink()}
+def run(*cmd,success=True,timeout=45):
+    p=sp.run(cmd,stdout=sp.PIPE,stderr=sp.STDOUT,text=True,timeout=timeout)
+    if (p.returncode==0)!=success:raise RuntimeError(str(cmd)+'\n'+p.stdout[-2000:])
+    return p.stdout
+with tempfile.TemporaryDirectory(prefix='aetheris-') as name:
+    home=Path(name)
+    wayland=os.path.join(os.environ['XDG_RUNTIME_DIR'],os.environ['WAYLAND_DISPLAY'])
+    os.environ.update(HOME=name,WAYLAND_DISPLAY=wayland,XDG_RUNTIME_DIR=name,XDG_CONFIG_HOME=name+'/.config',XDG_CACHE_HOME=name+'/.cache',XDG_STATE_HOME=name+'/.local/state',XDG_DATA_HOME=name+'/.local/share',DBUS_SESSION_BUS_ADDRESS='unix:path='+name+'/sin-bus')
+    for rel in ['.config/hypr','.config/quickshell/caelestia/assets/pam.d','.config/caelestia/monitors','.local/state/caelestia/wallpaper']:
+        shutil.copytree(h/rel,home/rel,symlinks=True)
+    for rel in ['.config/caelestia/shell.json','.config/caelestia/hypr-vars.lua','.config/caelestia/hypr-user.lua','.local/state/caelestia/scheme.json']:
+        shutil.copy2(h/rel,home/rel)
+    before=fingerprints(home)
+    if '--perfil' in sys.argv:
+        cfg=home/'.config/aetheris';cfg.mkdir()
+        state=home/'.local/state/aetheris';state.mkdir()
+        runpy.run_path(str(r/'perfil.py'))['migrate'](home,r/'stage',cfg,state)
+    else:
+        print(run(r/'preparar',timeout=95))
+        assert 'Ya existe' in run(r/'preparar',success=False)
+    cfg=home/'.config/aetheris'
+    a=cfg/'hypr/hyprland.lua'
+    result=run('Hyprland','--verify-config','--config',a)
+    print(result[-380:])
+    assert 'config ok' in result.lower() or 'no errors' in result.lower(),result[-800:]
+    assert (cfg/'hypr-user.lua').read_bytes()==(home/'.config/caelestia/hypr-user.lua').read_bytes()
+    assert all('caelestia shell ' not in x.read_text() for x in cfg.rglob('*.lua'))
+    if '--perfil' in sys.argv:sys.exit(0)
+    prefix=home/'.local/opt/aetheris/1.0.0-rc2'
+    assert 'Ya hay una sesión' in run(prefix/'bin/sesion',success=False)
+    g=runpy.run_path(str(prefix/'lib/mantenimiento/gestion'))
+    a=g['action'];q=g['Q']
+    p=g['folders']()[0];a('integridad',p.name)
+    js=cfg/'shell.json'
+    orig=js.read_bytes()
+    js.write_text('{}')
+    (q/'shell.qml').write_text('prueba')
+    a('restaurar',p.name)
+    assert js.read_bytes()==orig and (q/'shell.qml').read_bytes()==(p/'shell/shell.qml').read_bytes()
+    assert not (q/'assets/pam.d').is_symlink()
+    assert len(g['folders']())==2
+    js.write_text('{}')
+    a('preferencias',p.name)
+    assert js.read_bytes()==orig
+    a('frecuencia','daily');a('periodica');a('periodica')
+    assert len(g['folders']())==4
+    (p/'shell/shell.qml').write_text('prueba')
+    try:a('restaurar',p.name)
+    except RuntimeError as err:assert 'incompleta' in str(err)
+    else:raise RuntimeError('No se detectó una modificación')
+    assert (q/'shell.qml').read_text()!='prueba'
+    after=fingerprints(home)
+    assert all(after[k]==v for k,v in before.items())
+    print('OK · instalación paralela, protección frente a sobrescritura, recuperación completa y de preferencias, programación, copia dañada rechazada y perfil anterior intacto.')

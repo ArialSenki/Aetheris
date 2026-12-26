@@ -1,0 +1,24 @@
+#!/usr/bin/python -I
+"""Comprobación de la instalación optativa. No arranca una segunda barra."""
+from pathlib import Path
+import subprocess as sp,hashlib,os,json,sys,tempfile
+repo=Path(__file__).resolve().parent
+h=Path.home()
+prefix=h/'.local/opt/aetheris/1.0.0-rc2'
+cfg=h/'.config/aetheris'
+q=h/'.config/quickshell/aetheris'
+def run(*cmd):
+    sp.run(cmd,check=True,timeout=60)
+def digest(f):
+    return hashlib.sha256(f.read_bytes()).hexdigest()
+manifest=json.loads((prefix/'INTEGRIDAD.json').read_text())
+for name,value in manifest.items():
+    if digest(prefix/name)!=value:raise RuntimeError('Archivo alterado '+name)
+for f in (q/'assets/pam.d').iterdir():
+    if f.read_bytes()!=(prefix/'share/aetheris/shell/assets/pam.d'/f.name).read_bytes():raise RuntimeError('Revisar el bloqueo')
+if not (cfg/'hypr/hyprland.lua').is_file():raise RuntimeError('Falta el perfil de Hyprland')
+run(repo/'verificar',prefix)
+run(repo/'tests/test-ui',q,prefix/'lib/qt6/qml','--packaged','--version','1.0.0')
+run(prefix/'lib/mantenimiento/conservar','verificar')
+run('systemd-analyze','--user','verify',*sorted((prefix/'share/aetheris/sistema').glob('aetheris-*')))
+print('Integridad, dependencias, módulos, servicios e interfaz correctos.')

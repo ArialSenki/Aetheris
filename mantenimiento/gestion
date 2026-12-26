@@ -1,0 +1,216 @@
+#!/usr/bin/python -I
+"""Acciones de Nexus, ejecutadas con la cuenta del escritorio."""
+import datetime,fcntl,os,sys,runpy,shutil,json,re,tempfile,time,contextlib,subprocess as sp
+from pathlib import Path
+from zoneinfo import ZoneInfo
+os.umask(0o077)
+S=Path(__file__).resolve().parent
+core=runpy.run_path(str(S/'conservar'))
+H=Path.home()
+D=core['D']; Q=core['Q']; U=core['U']
+LOCK=core['LOCK']; atomic=core['atomic']; require=core['require']
+CACHE=D/'consulta.json'
+AUR_CACHE=D/'aur.json'
+POLICY=D/'frecuencia'
+operation=runpy.run_path(str(S/'operacion.py'))
+pattern=re.compile(r'(inicial|(?:manual|programada|seguridad|sistema|anterior)-[0-9]{8}-[0-9]{6}(?:-[0-9]{6})?)')
+labels={'inicial':'Original','manual':'Manual','programada':'Programada','seguridad':'Antes de restaurar','anterior':'Antes de actualizar Aetheris','sistema':'Antes de actualizar Arch'}
+def stamp(t):
+    return datetime.datetime.fromtimestamp(t).strftime('%d/%m/%Y · %H:%M')
+def frequency():
+    return POLICY.read_text().strip() if POLICY.exists() else 'off'
+def lock():
+    f=(D/'proceso.lock').open('a')
+    try:fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+    except BlockingIOError:raise RuntimeError('Hay otra operación en curso. Espera a que termine.')
+    return f
+def folders():
+    return sorted([p for p in D.iterdir() if pattern.fullmatch(p.name) and not p.is_symlink() and (p/'shell/shell.qml').is_file()],key=lambda p:p.stat().st_mtime,reverse=True)
+def metadata(p):
+    file=p/'registro.json'
+    return json.loads(file.read_text()) if file.exists() else {}
+def info(p):
+    meta=metadata(p)
+    kind=p.name.split('-')[0]
+    return dict(id=p.name,label=labels[kind],date=stamp(meta.get('time',p.stat().st_mtime)),size=meta.get('size','—'),version=meta.get('version','Versión anterior'),full=bool(meta.get('files')),compatible=bool(meta.get('files')) and kind!='inicial' and meta['base']==(D/'versiones').read_text(),protected=kind in ['inicial','anterior'])
+def installed():
+    return core['versions']().splitlines()[:3]
+def state():
+    packages=installed()
+    history=[info(p) for p in folders()]
+    cached=json.loads(CACHE.read_text()) if CACHE.exists() else {}
+    if cached.get('local')!=Path('/var/lib/pacman/local').stat().st_mtime_ns:cached={}
+    try:
+        aur=json.loads(AUR_CACHE.read_text()) if AUR_CACHE.exists() else {}
+        if aur.get('local')!=Path('/var/lib/pacman/local').stat().st_mtime_ns:aur={}
+    except (ValueError,AttributeError,OSError):aur={}
+    enabled=sp.run(['systemctl','--user','is-active','aetheris-conservar.path','aetheris-conservar.timer'],capture_output=True,text=True).stdout.splitlines()==['active','active']
+    return dict(job=operation['read'](),timer=sp.run(['systemctl','--user','is-active','--quiet','aetheris-copias.timer']).returncode==0,versions=[s.split()[1] for s in packages],history=history,freq=frequency(),online=enabled,query=cached,aur=aur,locked=LOCK.exists(),health=(D/'estado').read_text().splitlines()[0],pending=(D/'pendiente').exists())
+def index(p):
+    return {folder+'/'+name:value for folder in ('shell','perfil') for name,value in core['manifest'](p/folder).items()}
+def seal(p):
+    files=index(p)
+    size=sum((p/k).stat().st_size for k in files)
+    data=dict(time=p.stat().st_mtime if p.name=="inicial" else time.time(),size=f'{size/1048576:.1f} MiB'.replace('.',','),files=files,version=(D/"versiones").read_text().splitlines()[0].split()[1],base=(D/'versiones').read_text())
+    atomic(p/'registro.json',json.dumps(data))
+def save(kind):
+    require(not LOCK.exists() and not (D/'pendiente').exists(),'Hay una actualización en curso o pendiente de revisión.')
+    require(shutil.disk_usage(D).free>100*1024**2,'Espacio insuficiente para la copia.')
+    name=kind+'-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+    with tempfile.TemporaryDirectory(dir=D) as tmp:
+        p=Path(tmp)/'copia'
+        core['snapshot'](p)
+        seal(p)
+        require(not LOCK.exists(),'Pacman se ha iniciado. Vuelve a intentarlo después.')
+        p.rename(D/name)
+    return name
+def checked(name):
+    p=next((x for x in folders() if x.name==name),None)
+    require(p is not None,'La copia ya no está disponible.')
+    return p
+def verify_backup(p):
+    meta=metadata(p)
+    require(meta.get('files') and index(p)==meta['files'],'Copia incompleta, modificada o sin registro de integridad.')
+    for folder in ['shell','perfil']:
+        require(not (p/folder).is_symlink() and not any(f.is_symlink() for f in (p/folder).rglob('*')),'La copia contiene enlaces inesperados.')
+    return meta
+def restore(name,full):
+    p=checked(name)
+    m=verify_backup(p)
+    require(not LOCK.exists() and not (D/'pendiente').exists(),'Hay una actualización en curso.')
+    if full:
+        require(name!='inicial','La copia original permite recuperar las preferencias.')
+        require(m['base']==(D/'versiones').read_text()==core['versions'](),'La versión ha cambiado. Puedes recuperar solo los ajustes.')
+    rels=['.config/aetheris/ventanas-extra.json','.config/aetheris/ventanas.conf','.config/aetheris/shell.json','.config/aetheris/hypr-user.lua','.config/aetheris/hypr-vars.lua']
+    rels += ['.config/aetheris/launcher.json','.config/aetheris/motion.json']
+    rels += ['.config/aetheris/desktop.json','.config/aetheris/lock-style.json']
+    rels += ['.config/aetheris/edges.json','.config/aetheris/taskbar-pins.json','.config/aetheris/events.json']
+    rels += ['.config/aetheris/mo2-489830.geom','.config/aetheris/mo2-22380.geom']
+    rels += [str(x.relative_to(p/'perfil')) for x in (p/'perfil/.config/aetheris/monitors').glob('*/shell.json')]
+    rels += ['.config/aetheris/terminal/foot.ini','.config/aetheris/terminal/perfil.fish']
+    if full:rels += ['.local/bin/aetheris-terminal','.config/fish/conf.d/aetheris.fish']
+    if full:rels+=['.local/share/applications/'+x for x in (S/'fichas').read_text().splitlines()]
+    with tempfile.TemporaryDirectory(dir=D) as tmp:
+        root=Path(tmp)
+        queue=[]
+        if full:
+            new=root/'shell'
+            shutil.copytree(p/'shell',new)
+            auth=new/'assets/pam.d'
+            shutil.rmtree(auth)
+            shutil.copytree(U/'assets/pam.d',auth)
+            core['verify'](new)
+            queue.append((new,Q))
+        for rel in rels:
+            f=p/'perfil'/rel
+            dest=H/rel
+            if not f.is_file():continue
+            require(dest.resolve()==dest and dest.parent.is_dir(),'Ruta no disponible: '+rel)
+            if f.suffix=='.json':require(isinstance(json.loads(f.read_text()),dict),'Formato de ajustes incorrecto.')
+            temp=root/rel
+            temp.parent.mkdir(parents=True,exist_ok=True)
+            shutil.copy2(f,temp)
+            queue.append((temp,dest))
+        save('seguridad')
+        swapped=[]
+        try:
+            for src,dst in queue:
+                existing=dst.exists()
+                if existing:core['swap'](src,dst)
+                else:src.rename(dst)
+                swapped.append((src,dst,existing))
+        except BaseException:
+            for src,dst,existing in reversed(swapped):
+                if existing:core['swap'](src,dst)
+                else:dst.rename(src)
+            raise
+def scan():
+    require(not LOCK.exists(),'Pacman está ocupado.')
+    db=H/'.cache/aetheris-actualizaciones'
+    db.mkdir(exist_ok=True,parents=True)
+    before=Path('/var/lib/pacman/local').stat().st_mtime_ns
+    env=dict(os.environ,CHECKUPDATES_DB=str(db),LC_ALL='C')
+    r=sp.run(['/usr/bin/checkupdates','--nocolor'],env=env,text=True,capture_output=True,timeout=125)
+    require(r.returncode in (0,2),'No se pudo consultar Arch. Comprueba la red y los repositorios.')
+    require(not LOCK.exists() and before==Path('/var/lib/pacman/local').stat().st_mtime_ns,'Han cambiado los paquetes. Repite la consulta.')
+    packages=[]
+    for line in r.stdout.splitlines():
+        bits=line.split()
+        if len(bits)>=4 and bits[2]=='->':packages.append(dict(name=bits[0],change=bits[1]+' → '+bits[3]))
+    require(r.returncode==2 or packages,'No se pudo interpretar la lista de paquetes.')
+    packages.sort(key=lambda i:(not i['name'].startswith(('caelestia','quickshell','hyprland')),i['name']))
+    atomic(CACHE,json.dumps(dict(date=stamp(time.time()),packages=packages,local=before)))
+def action(mode,arg=''):
+    if mode=='estado':return ''
+    if mode=='responder':
+        operation['answer'](arg)
+        return ''
+    if mode in ('actualizar-arch','preparar-aur'):
+        require((mode=='actualizar-arch') == (not arg),'Acción no válida.')
+        operation['start'](arg)
+        return ''
+    if mode=='consulta-aur':
+        require(not LOCK.exists(),'Pacman está ocupado.')
+        with (D/'consulta.lock').open('a') as f:
+            fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            before=Path('/var/lib/pacman/local').stat().st_mtime_ns
+            aur=runpy.run_path(str(S/'aur.py'))
+            try:
+                result=aur['query'](aur['candidates']())
+            except Exception:
+                raise RuntimeError('No se pudo consultar AUR. Revisa la conexión. Se mantiene la última consulta.')
+            require(not LOCK.exists() and before==Path('/var/lib/pacman/local').stat().st_mtime_ns,'Han cambiado los paquetes. Repite la consulta.')
+            atomic(AUR_CACHE,json.dumps(dict(result,date=stamp(time.time()),local=before)))
+        return 'Consulta de AUR completada.'
+    if mode=='consulta':
+        with (D/'consulta.lock').open('a') as f:
+            fcntl.flock(f,fcntl.LOCK_EX|fcntl.LOCK_NB)
+            scan()
+        return 'Consulta completada.'
+    if mode=='revisar':
+        r=sp.run([S/'conservar','actualizar'],capture_output=True,text=True,timeout=230)
+        require(not r.returncode,'La integración necesita revisión. Consulta el estado.')
+        return 'Integración revisada.'
+    if mode=='periodica' and frequency()=='off':return ''
+    with operation['guard'](),lock():
+        if mode=='guardar':
+            save('manual')
+            return 'Copia creada y registrada.'
+        if mode=='periodica':
+            wait={'daily':86400,'weekly':604800}[frequency()]
+            copies=[x for x in folders() if x.name.startswith('programada-')]
+            if not copies or time.time()-metadata(copies[0])['time']>=wait:
+                save('programada')
+                for x in copies[2:]:shutil.rmtree(x)
+            return ''
+        if mode=='frecuencia':
+            require(arg in ['off','daily','weekly'],'Frecuencia no válida.')
+            atomic(POLICY,arg)
+            return 'Frecuencia guardada.'
+        if mode=='verificar':
+            core['verify'](Q)
+            return 'Interfaz, idioma y secciones verificados.'
+        if mode=='integridad':
+            verify_backup(checked(arg));return 'Los archivos coinciden con la copia original.'
+        if mode in ('restaurar','preferencias'):
+            restore(arg,mode=='restaurar')
+            return 'Copia restaurada. Cierra sesión cuando quieras aplicar todos los cambios.'
+        if mode=='papelera':
+            p=checked(arg)
+            require(not info(p)['protected'],'Esta copia está protegida.')
+            sp.run(['gio','trash',p],check=True)
+            return 'Copia enviada a la papelera.'
+    raise RuntimeError('Acción no reconocida.')
+if __name__=='__main__':
+    args=sys.argv[1:] or ['estado']
+    if args==['progreso']:
+        print(json.dumps(operation['read'](),ensure_ascii=False),flush=True)
+    elif args==['periodica']:action(*args)
+    else:
+        response={}
+        try:
+            with contextlib.redirect_stdout(sys.stderr):response['message']=action(*args)
+        except Exception as e:response['error']=str(e) or 'No se pudo completar la operación.'
+        try:response['data']=state()
+        except Exception as e:response['error']=str(e)
+        print(json.dumps(response,ensure_ascii=False),flush=True)

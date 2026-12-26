@@ -1,0 +1,32 @@
+#!/usr/bin/bash
+# Entrada optativa desde una consola local sin otra sesión gráfica del usuario.
+set -euo pipefail
+prefix="$(dirname "$(dirname "$(realpath "$0")")")"
+config="$prefix/lib/mantenimiento/perfil.lua"
+if [[ -n ${WAYLAND_DISPLAY:-} || -n ${DISPLAY:-} ]] || pgrep -u "$UID" -x Hyprland >/dev/null; then
+    echo "Ya hay una sesión gráfica. Se conserva sin cambios." >&2
+    exit 1
+fi
+if ! [[ -t 0 && -f "$config" && -f "$HOME/.config/aetheris/hypr/hyprland.lua" ]] || ! grep -Eq '^NoNewPrivs:[[:space:]]+0$' /proc/self/status; then
+    echo "Inicia desde una consola local normal para conservar el acceso a PAM." >&2
+    exit 1
+fi
+if ! grep -Fqx "//@ pragma Env QML_IMPORT_PATH=$prefix/lib/qt6/qml" "$HOME/.config/quickshell/aetheris/shell.qml"; then
+    echo "La versión del perfil de Aetheris no coincide con la del lanzador." >&2
+    exit 1
+fi
+for method in passwd fprint howdy visage; do
+    cmp -s "$HOME/.config/quickshell/aetheris/assets/pam.d/$method" "$prefix/share/aetheris/shell/assets/pam.d/$method" || {
+        echo "Revisa la política de autenticación de Aetheris antes de iniciar." >&2
+        exit 1
+    }
+done
+"$prefix/lib/mantenimiento/comprobar-bloqueo"
+export AETHERIS_SESSION="$prefix"
+export PATH="$prefix/bin:$prefix/lib/aetheris/compat:$PATH"
+# Retira solo nuestros temporizadores cuando finalice la sesión de prueba.
+cleanup() {
+    systemctl --user stop aetheris-conservar.path aetheris-conservar.timer aetheris-copias.timer aetheris-juegos.service 2>/dev/null || true
+}
+trap cleanup EXIT
+/usr/bin/start-hyprland -- --config "$config"
