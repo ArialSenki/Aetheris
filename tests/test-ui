@@ -59,14 +59,10 @@ def live():
     bind=json.loads(read('-j','binds'))
     require(any(b['key'].upper()=='I' and b['modmask']==64 and 'global' in b['dispatcher'] for b in bind),'Super+I no está registrado.')
     require('caelestia:nexus' in read('globalshortcuts'),'Falta el acceso global a Nexus.')
-    profile=Path.home()/'.config/caelestia'
-    data=(profile/'hypr-user.lua').read_text()
-    require('caelestia:nexus' in data, 'Revisar el atajo de acceso en hypr-user.lua.')
-    require('1920x1080@144.06' in data,'Falta la regla persistente de 144 Hz.')
-    require(json.loads((profile/'shell.json').read_text())['general']['language']=='es_ES','El idioma configurado no es es_ES.')
-    panel=next((m for m in json.loads(read('-j','monitors')) if m['name']=='eDP-1'),None)
-    require(panel and (panel['width'],panel['height'])==(1920,1080) and abs(panel['refreshRate']-144.06)<.1,'Comprobar el modo activo de eDP-1.')
-    print('Sesión de solo lectura · Super+I y Nexus registrados, es_ES, eDP-1 a 1920×1080 y',panel['refreshRate'],'Hz.')
+    monitors=json.loads(read('-j','monitors'))
+    require(monitors and all(m['width']>0 and m['height']>0 and m['refreshRate']>0 for m in monitors),
+            'Revisar el modo de las pantallas activas.')
+    print('Sesión de solo lectura · Super+I y Nexus registrados. Pantallas activas:',len(monitors))
 PROBE="""import Castellano 1.0
 import QtQuick
 import Quickshell
@@ -136,7 +132,7 @@ def main():
     parser.add_argument('qml',type=Path,help='Directorio del escritorio o ruta a shell.qml')
     parser.add_argument('plugins',type=Path,nargs='+',help='Raíces de importación que contienen Caelestia/ y Castellano/')
     parser.add_argument('--packaged',action='store_true',help='Verificar además las rutas finales tras sustituir @AETHERIS@')
-    parser.add_argument('--live',action='store_true',help='Comprobar también la sesión de este portátil en modo de solo lectura')
+    parser.add_argument('--live',action='store_true',help='Comprobar también la sesión activa en modo de solo lectura')
     parser.add_argument('--version',help='Versión esperada de la interfaz')
     args=parser.parse_args()
     q=args.qml.expanduser().resolve()

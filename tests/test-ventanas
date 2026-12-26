@@ -64,6 +64,11 @@ with tempfile.TemporaryDirectory() as name:
                 except ValueError: pass
                 else: raise AssertionError('Entrada no válida')
     print("Preferencias de ventanas y reversión correctas.")
+    src=h/'prefix/lib/mantenimiento'
+    shutil.copytree(repo/'mantenimiento',src)
+    picker=h/'.config/quickshell/aetheris/modules/windowpicker/WindowPicker.qml'
+    picker.parent.mkdir(parents=True)
+    shutil.copy2(repo/'shell/modules/windowpicker/WindowPicker.qml',picker)
     if (profile/'hypr').is_dir():
         shutil.copytree(profile/'hypr',cfg/'hypr')
         for f in ('hypr-vars.lua','hypr-user.lua'):
@@ -72,18 +77,13 @@ with tempfile.TemporaryDirectory() as name:
         hook=runpy.run_path(str(repo/'perfil.py'))['WINDOW_SETUP']
         if hook not in main.read_text():
             main.write_text(main.read_text()+hook)
-        src=h/'prefix/lib/mantenimiento'
-        shutil.copytree(repo/'mantenimiento',src)
-        picker=h/'.config/quickshell/aetheris/modules/windowpicker/WindowPicker.qml'
-        picker.parent.mkdir(parents=True)
-        shutil.copy2(repo/'shell/modules/windowpicker/WindowPicker.qml',picker)
         with (src/'perfil.lua').open('a') as f:
             f.write('\nassert(aetheris_windows)\naetheris_windows("2 1 0 1 1 1 1 1 0")\naetheris_windows("1 0 1 1 1 1 1 1 1")\naetheris_windows("0 1 0 0")\n')
         check=sp.run(['Hyprland','--verify-config','-c',src/'perfil.lua'],env=env,capture_output=True,text=True,timeout=10)
         assert not check.returncode and 'config ok' in check.stdout+check.stderr,(check.stdout+check.stderr)[-900:]
         print("Hyprland acepta los tres modos de ventanas y los dos modos de Alt + Tab.")
-        # Simula el segundo callback al liberar, incluso lejos de la ventana.
-        fixture = r"""
+    # Simula el segundo callback al liberar, incluso lejos de la ventana.
+    fixture = r"""
 local bind, native, count, detached, windows = {}, {}, 0, 0, {}
 local p = {x=60,y=70}
 local events, config, raised, floated, current = {}, {}, nil, false, nil
@@ -652,6 +652,6 @@ for _,preset in ipairs({"2 1 0 1","1 0 1 1","0 1 0 1"})do
 end
 print("Apertura repetida, recarga y Alt+Tab en Original, Windows y Combinado correctos.")
 """
-        if shutil.which("lua"):
-            sp.run(["lua", "-",src/'ventanas.lua'],env=env,input=fixture,text=True,check=True)
-            print("Arrastre libre, liberación, mosaico, superposición y exclusión de juegos correctos.")
+    if shutil.which("lua"):
+        sp.run(["lua", "-",src/'ventanas.lua'],env=env,input=fixture,text=True,check=True)
+        print("Arrastre libre, liberación, mosaico, superposición y exclusión de juegos correctos.")
