@@ -15,6 +15,8 @@ De ahí salió el modo **Combinado**. Abres dos aplicaciones y se reparten la pa
 
 La base es [Caelestia](https://github.com/caelestia-dots/caelestia). Aetheris reúne la interfaz y la línea de comandos en un solo repositorio, con su propio perfil y su propio ritmo de cambios.
 
+Esta es una **versión independiente modificada por ArialSenki el 27 de diciembre de 2026**, distribuida bajo la [GNU GPL v3](LICENSE). Las incidencias de esta versión se atienden en Aetheris.
+
 ## Un paseo por el escritorio
 
 - **Inicio**. Elige qué secciones aparecen al pulsar Super. Puedes quedarte solo con las aplicaciones.
