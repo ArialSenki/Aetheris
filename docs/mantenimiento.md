@@ -1,5 +1,7 @@
 # Actualizar y volver atrás
 
+[English](maintenance.md) · **Español**
+
 Antes de actualizar, abre **Ajustes → Copias de seguridad**, crea una copia manual y comprueba su integridad. Las copias del perfil se guardan en `~/.local/state/aetheris-respaldo/`. Puedes recuperar las preferencias o la interfaz junto con sus ajustes.
 
 Una copia de Aetheris cubre el escritorio. Conserva aparte tus documentos y el respaldo del sistema. Si el problema viene de un controlador o del kernel, restaurar la interfaz dejará instalada la misma versión del paquete.

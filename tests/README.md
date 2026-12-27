@@ -1,6 +1,8 @@
-# Pruebas
+# Testing Aetheris
 
-Ejecuta los comandos desde la raíz después de compilar. El lanzador acepta nombres concretos y termina con un resumen de los fallos.
+**English** · [Español](README.es.md)
+
+Run the following from the repository root after building. You can pass individual test names. The runner summarizes failures at the end.
 
 ```bash
 ./tests/ejecutar
@@ -9,11 +11,11 @@ Ejecuta los comandos desde la raíz después de compilar. El lanzador acepta nom
 ./tests/ejecutar --todas
 ```
 
-La primera orden recorre una selección breve. La última incluye las pruebas de integración que requieren dependencias adicionales. Cada archivo se ejecuta en su propio proceso, con un límite de 150 segundos. El lanzador devuelve un código de error si alguna prueba falla.
+The first command runs a short selection. The last includes integration tests with additional dependencies. Each test runs in a separate process with a 150-second timeout. The runner exits with an error if any test fails.
 
-- **Interfaz**. Los ensayos QML usan copias temporales y módulos de `stage/lib/qt6/qml`. Algunas pruebas necesitan Wayland. `test-ui --live` es un diagnóstico opcional de la sesión activa y queda fuera del recorrido automático.
-- **Ventanas**. Los eventos de Hyprland se simulan en Lua. Si existe un perfil local de Aetheris, también se verifica una copia de su configuración.
-- **Actualizaciones**. Se construye una receta local y se cancela la transacción de Pacman en una raíz temporal. Se necesita una sesión de systemd de usuario.
-- **Acceso y red**. Las pruebas usan datos de ejemplo. Para comprobar un cambio visual del bloqueo, empieza por `test-bloqueo-visual`.
+- **Interface**. QML tests use temporary copies and modules from `stage/lib/qt6/qml`. Some require Wayland. The optional `--live` flag for `test-ui` inspects the active session and stays outside the automated suite.
+- **Windows**. Lua simulates Hyprland events. When a local Aetheris profile exists, the test also validates a copy of its configuration.
+- **Updates**. The test builds a local recipe and cancels the Pacman transaction in a temporary root. It needs a systemd user session.
+- **Authentication and networking**. Tests use sample data. Start with `test-bloqueo-visual` for lock screen changes.
 
-Si informas de un error, incluye el comando, el mensaje, las versiones de Hyprland y Quickshell y los pasos mínimos para repetirlo. Revisa antes el registro y retira nombres de redes, rutas personales y datos de cuentas.
+When reporting a failure, include the command, error message, Hyprland and Quickshell versions and the shortest steps to reproduce it. Remove network names, personal paths and account details from logs.

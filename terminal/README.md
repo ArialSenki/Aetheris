@@ -1,17 +1,19 @@
-# Terminal de Aetheris
+# Aetheris terminal
 
-Este perfil local añade un saludo breve, un título con la carpeta de trabajo, una ayuda de teclado y los colores de la sesión a Fish. Conserva Starship, los alias y la configuración original de Foot. El perfil de Foot usa la fuente existente, reserva un margen superior de 36 píxeles para arrastrar la ventana y usar sus controles, aumenta la opacidad al 93 % y conserva 20 000 líneas de historial.
+**English** · [Español](README.es.md)
 
-Al abrir una terminal con Super + T, Hyprland ejecuta `~/.local/bin/aetheris-terminal`. Las aplicaciones iniciadas desde los menús de Aetheris usan el mismo programa cuando solicitan una terminal. Los programas que invoquen directamente `foot` conservan su configuración normal de ventana. El saludo de Fish se carga en terminales locales interactivas dentro de Aetheris. Las sesiones de Caelestia mantienen su perfil. Las terminales que ya estén abiertas conservan sus ajustes.
+The optional Fish profile adds a short greeting, the current folder in the title, shortcut help and session colors. It keeps Starship, your aliases and your original Foot settings. The Foot profile keeps your font, reserves 36 pixels at the top for dragging and window controls, sets opacity to 93% and retains 20,000 lines of scrollback.
 
-Escribe `aetheris-ayuda` para consultar los atajos. Con el perfil de Foot de Aetheris, Ctrl + Mayús + Inicio y Fin permiten moverse por todo el historial y Ctrl + Mayús + Y permite copiar una URL.
+Super + T launches `~/.local/bin/aetheris-terminal`. Apps launched from Aetheris menus use the same command when they request a terminal. Calling `foot` directly uses your regular window configuration. The Fish greeting appears in interactive local Aetheris terminals. Existing terminals and Caelestia sessions keep their settings.
 
-## Instalación y comprobación
+Type `aetheris-ayuda` for shortcuts. Ctrl + Shift + Home or End jumps through scrollback. Ctrl + Shift + Y lets you copy a URL.
 
-`./instalar` está pensado para la primera instalación en una sesión de Aetheris. Comprueba los archivos, respalda los selectores de terminal en `~/.local/state/aetheris-terminal/<fecha>/` y evita sobrescribir un perfil existente. No recarga el escritorio. Hyprland aplica el nuevo acceso al volver a leer su configuración.
+## Install and check
 
-`./comprobar` verifica los selectores de Lua y JSON, comprueba los dos perfiles de Foot sin abrir ventanas y prueba Fish en un directorio temporal con y sin Aetheris, en modo estrecho, con color, con SSH y sin interacción.
+From this directory, run `./instalar` once inside Aetheris. It checks your files, backs up terminal preferences to `~/.local/state/aetheris-terminal/<date>/` and refuses to overwrite an existing profile. Hyprland picks up the shortcut when it next reads its configuration. The installer leaves the current desktop running.
 
-## Volver a la configuración anterior
+`./comprobar` checks the Lua and JSON settings and both Foot profiles without opening windows. It tests Fish in a temporary directory with and without Aetheris, including narrow windows, color, SSH and noninteractive sessions.
 
-En `~/.config/aetheris/hypr-vars.lua` quita solo el campo `terminal` añadido. En `~/.config/aetheris/shell.json` devuelve `general.apps.terminal` a `["foot"]`. Mueve `~/.config/fish/conf.d/aetheris.fish` fuera de `conf.d`. Consulta el respaldo para conservar cualquier cambio posterior en otros ajustes. Mantén el ejecutable instalado hasta que Hyprland y Aetheris hayan vuelto a leer las preferencias.
+## Restore your previous configuration
+
+Remove only the added `terminal` field from `~/.config/aetheris/hypr-vars.lua`. Set `general.apps.terminal` back to `["foot"]` in `~/.config/aetheris/shell.json`. Move `~/.config/fish/conf.d/aetheris.fish` outside `conf.d`. Compare with your backup to preserve later changes. Keep the launcher installed until Hyprland and Aetheris have reloaded their settings.

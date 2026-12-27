@@ -1,5 +1,7 @@
 # Compilar y probar Aetheris
 
+[English](development.md) · **Español**
+
 El camino más corto para conocer el proyecto es compilarlo y abrir las pruebas. No hace falta sustituir la sesión que usas a diario.
 
 ## Entorno de referencia
@@ -29,7 +31,7 @@ cd Aetheris
 
 Usa una copia de Git porque la compilación lee la revisión actual. Ejecuta los comandos con tu cuenta habitual, sin sudo. Ninja trabaja con dos procesos. Los archivos generados van a `build/`, `dist/` y `stage/`. Las plantillas con `@AETHERIS@` adquieren su ruta definitiva al preparar el perfil.
 
-`./verificar` comprueba la CLI, el enlace de los módulos y la traducción en Quickshell. Necesita una conexión Wayland activa. Consulta las [pruebas](../tests/README.md) si solo has cambiado un componente.
+`./verificar` comprueba la CLI, el enlace de los módulos y la traducción en Quickshell. Necesita una conexión Wayland activa. Consulta las [pruebas](../tests/README.es.md) si solo has cambiado un componente.
 
 ## Ensayar la migración
 

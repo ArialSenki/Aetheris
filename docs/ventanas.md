@@ -1,5 +1,7 @@
 # Ventanas y monitores
 
+[English](windows.md) · **Español**
+
 En **Ajustes → Ventanas** elige cómo quieres que se abran las aplicaciones. Super es la tecla que suele llevar el símbolo de Windows.
 
 | Modo | Al abrir una ventana | Para moverla |
@@ -18,7 +20,7 @@ Arrastra la separación para cambiar los dos tamaños a la vez. Un doble clic de
 
 Las pestañas y los botones conservan sus acciones. Si resulta difícil encontrar una zona libre, mantén Super y arrastra con el botón izquierdo. Con el derecho cambias el tamaño. Super + Alt + Espacio alterna entre mosaico y flotante.
 
-Las aplicaciones que ya dibujan controles pueden necesitar un tratamiento específico. [MO2 Revamped](../integraciones/mo2/) tiene una integración opcional para reservar el espacio de los tres botones en Proton.
+Las aplicaciones que ya dibujan controles pueden necesitar un tratamiento específico. [MO2 Revamped](../integraciones/mo2/README.es.md) tiene una integración opcional para reservar el espacio de los tres botones en Proton.
 
 ## Al cambiar de monitor
 

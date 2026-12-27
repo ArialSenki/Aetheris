@@ -1,35 +1,34 @@
 <p align="center">
-  <img src="docs/aetheris.gif" width="172" alt="Una estrella entre dos órbitas y una constelación">
+  <img src="docs/aetheris.gif" width="172" alt="A star, two orbits and a constellation">
 </p>
 
 <h1 align="center">Aetheris</h1>
-<p align="center">Un escritorio en español para Arch Linux, Hyprland y Quickshell.</p>
+<p align="center">A desktop for Arch Linux, built with Hyprland and Quickshell.</p>
+<p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a></p>
 
 > [!IMPORTANT]
-> **Proyecto en desarrollo · 1.0.0-rc2 · Avance estimado del 80 % hacia la primera versión estable.**
-> Aetheris aún no está terminado. La instalación depende de un perfil previo de Caelestia y falta probarlo en más equipos. [Qué funciona, qué falta y cómo calculamos el avance](docs/estado.md).
+> **Work in progress · 1.0.0-rc2 · Estimated 80% of the way to the first stable release.**
+> Installation still requires an existing Caelestia profile. The desktop currently uses Spanish, and testing on other hardware is still underway. [See the roadmap and how we estimate progress](docs/status.md).
 
-Aetheris empezó con dos pantallas. En una quería tener el juego a pantalla completa. En la otra, un navegador y una conversación. Al cambiar de ventana esperaba encontrar cada cosa donde la había dejado, hasta el último píxel.
+Aetheris started with two screens. I wanted a game running full screen on one and a browser and a conversation side by side on the other. When I switched back, I wanted to find every window exactly where I’d left it.
 
-De ahí salió el modo **Combinado**. Abres dos aplicaciones y se reparten la pantalla. Arrastras el separador para darle más sitio a una. Cuando necesitas ver el fondo, sueltas la ventana y la mueves libremente. Si prefieres trabajar siempre en mosaico o con ventanas flotantes, también puedes hacerlo.
+That’s how **Hybrid mode** came about. Open two apps and they share the screen. Drag the divider to give one more room. Pull a window free when you need to move it across the desktop. If you prefer to keep everything tiled or floating, you can do that too.
 
-La base es [Caelestia](https://github.com/caelestia-dots/caelestia). Aetheris reúne la interfaz y la línea de comandos en un solo repositorio, con su propio perfil y su propio ritmo de cambios.
+Aetheris brings the [Caelestia](https://github.com/caelestia-dots/caelestia) shell and CLI together in one repository, with its own profile and release schedule. This independent fork was modified by ArialSenki on December 27, 2026 and is distributed under the [GNU GPL v3](LICENSE). Please report issues with this version here.
 
-Esta es una **versión independiente modificada por ArialSenki el 27 de diciembre de 2026**, distribuida bajo la [GNU GPL v3](LICENSE). Las incidencias de esta versión se atienden en Aetheris.
+## A quick tour
 
-## Un paseo por el escritorio
+- **Start menu**. Choose what appears when you press Super. Keep just the app launcher if you like.
+- **Displays**. Arrange monitors on a map, choose the primary display and try a different refresh rate. If the screen goes blank, let the countdown expire to restore the previous mode.
+- **Panels**. Hide the bar on your gaming monitor and keep it within reach on your laptop.
+- **Windows**. Drag to an edge, pick a layout and fill the remaining spaces with other apps. [Gestures and shortcuts](docs/windows.md).
+- **Maintenance**. Review Arch and AUR updates before confirming, and back up your preferences. [Updates and recovery](docs/maintenance.md).
 
-- **Inicio**. Elige qué secciones aparecen al pulsar Super. Puedes quedarte solo con las aplicaciones.
-- **Pantalla**. Mueve los monitores en el mapa, elige el principal y prueba otra frecuencia. Si la imagen desaparece, deja pasar la cuenta atrás para recuperar el modo anterior.
-- **Paneles**. Decide dónde quieres ver la barra. Puedes ocultarla en el monitor de juego y tenerla a mano en el portátil.
-- **Ventanas**. Acerca una ventana a un borde, elige la distribución y completa los huecos con las demás aplicaciones. [Gestos y atajos](docs/ventanas.md).
-- **Mantenimiento**. Revisa los paquetes de Arch y AUR antes de confirmar y guarda una copia de tus ajustes. [Actualizaciones y recuperación](docs/mantenimiento.md).
+## Try it locally
 
-## Probar el proyecto
+You can build the shell while your current desktop is running. Installing a profile requires a compatible Caelestia setup with a Lua-based Hyprland configuration. On a fresh Arch installation, read the [requirements and limitations](docs/development.md) first.
 
-Puedes compilar la interfaz sin cambiar de sesión. Para instalar el perfil todavía necesitas una configuración compatible de Caelestia con Hyprland en Lua. Si partes de una instalación limpia de Arch, empieza por los [requisitos y límites](docs/desarrollo.md).
-
-Desde la raíz de una copia de Git, como usuario normal y en una sesión Wayland, ejecuta
+From the root of a Git checkout, run these commands as a regular user in a Wayland session.
 
 ```bash
 ./compilar
@@ -37,19 +36,19 @@ Desde la raíz de una copia de Git, como usuario normal y en una sesión Wayland
 ./tests/ejecutar
 ```
 
-El resultado queda en `stage/`. Estos pasos mantienen tu escritorio en marcha. Para probar la migración en un directorio temporal, sigue la [guía de desarrollo](docs/desarrollo.md#ensayar-la-migración).
+The build lands in `stage/`. To try the migration in a temporary directory, follow the [development guide](docs/development.md#test-the-migration).
 
-## Por dentro
+## Find your way around
 
-| Si quieres cambiar… | Empieza aquí |
+| To change… | Start here |
 | --- | --- |
-| Un menú, la barra o una animación | [Interfaz QML y complementos Qt](shell/) |
-| Un comando o una paleta | [CLI en Python](cli/) |
-| El movimiento de las ventanas o la gestión de pantallas | [Integración con el sistema](mantenimiento/) |
-| Una traducción | [Catálogo en español](idioma/es_ES.po) |
-| El perfil de Foot o los controles de MO2 | [Terminal](terminal/) · [MO2 Revamped](integraciones/mo2/) |
-| Una prueba | [Guía de pruebas](tests/README.md) |
+| A menu, the bar or an animation | [QML shell and Qt plugins](shell/) |
+| A command or a color palette | [Python CLI](cli/) |
+| Window behavior or display management | [System integration](mantenimiento/) |
+| A translation | [Spanish catalog](idioma/es_ES.po) |
+| The Foot profile or MO2 controls | [Terminal](terminal/) · [MO2 Revamped](integraciones/mo2/) |
+| A test | [Testing guide](tests/README.md) |
 
-## Créditos
+## Credits
 
-Gracias al equipo y a quienes contribuyen a Caelestia por el escritorio del que nace Aetheris. El proyecto conserva la [licencia GPL-3.0](LICENSE). En [Origen y licencias](docs/origen.md) están las versiones exactas, los historiales originales y las licencias de los componentes incluidos.
+Thanks to the Caelestia team and contributors whose work made Aetheris possible. See [Origins and licenses](docs/origins.md) for the exact revisions, upstream histories and bundled components. If you’d like to help, read [Contributing](CONTRIBUTING.md).

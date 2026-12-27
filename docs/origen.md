@@ -1,11 +1,13 @@
 # De dónde viene Aetheris
 
+[English](origins.md) · **Español**
+
 [Caelestia](https://github.com/caelestia-dots/caelestia) distribuye la configuración del escritorio, la interfaz y las herramientas de terminal en proyectos separados. Aetheris incorpora dos de ellos. El perfil de Hyprland se importa desde la cuenta que lo va a usar.
 
 | Componente | Base y autores | Versión local |
 | --- | --- | --- |
-| [Shell 2.6.0](https://github.com/caelestia-dots/shell/tree/e357dfb27efd6fdc1313cf6f39e6003df4429a3b) | [Historial](https://github.com/caelestia-dots/shell/commits/e357dfb27efd6fdc1313cf6f39e6003df4429a3b/) · [Licencia](../shell/LICENSE) | [shell](../shell/) |
-| [CLI 1.1.4](https://github.com/caelestia-dots/cli/tree/0a835419036758daa3600c50a52f38f2a4136e80) | [Historial](https://github.com/caelestia-dots/cli/commits/0a835419036758daa3600c50a52f38f2a4136e80/) · [Licencia](../cli/LICENSE) | [cli](../cli/) |
+| [Shell 2.6.0](https://github.com/caelestia-dots/shell/tree/e357dfb27efd6fdc1313cf6f39e6003df4429a3b) | [Historial](https://github.com/caelestia-dots/shell/commits/e357dfb27efd6fdc1313cf6f39e6003df4429a3b/) · [Licencia](../shell/LICENSE) | [shell](../shell/README.es.md) |
+| [CLI 1.1.4](https://github.com/caelestia-dots/cli/tree/0a835419036758daa3600c50a52f38f2a4136e80) | [Historial](https://github.com/caelestia-dots/cli/commits/0a835419036758daa3600c50a52f38f2a4136e80/) · [Licencia](../cli/LICENSE) | [cli](../cli/README.es.md) |
 
 [BASE](../BASE) guarda ambos identificadores de Git en ese orden. Las guías `README.upstream.md` se conservan tal como se publicaron. Sus instrucciones de instalación corresponden a Caelestia.
 

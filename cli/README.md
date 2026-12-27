@@ -1,7 +1,9 @@
-# Línea de comandos de Aetheris
+# Aetheris CLI
 
-Ejecuta `./compilar-cli` desde la raíz y consulta `./stage/bin/aetheris --help`. El lanzador está en [bin/launcher](bin/launcher) y los comandos en [src/aetheris](src/aetheris).
+**English** · [Español](README.es.md)
 
-El paquete Python se llama `aetheris`. El ejecutable de compatibilidad que encuentran los scripts de sesión apunta a este mismo lanzador. Aetheris no descarga cambios de Caelestia al arrancar.
+Run `./compilar-cli` from the repository root, then try `./stage/bin/aetheris --help`. The launcher lives in [bin/launcher](bin/launcher) and the commands in [src/aetheris](src/aetheris).
 
-Basada en [Caelestia CLI v1.1.4](https://github.com/caelestia-dots/cli/tree/0a835419036758daa3600c50a52f38f2a4136e80). La [guía original](README.upstream.md) documenta también comandos que se retiraron del fork.
+The Python package is called `aetheris`. The compatibility executable used by session scripts points to the same launcher. Aetheris does not fetch Caelestia changes on startup.
+
+Based on [Caelestia CLI v1.1.4](https://github.com/caelestia-dots/cli/tree/0a835419036758daa3600c50a52f38f2a4136e80). The [original guide](README.upstream.md) includes commands removed from this fork.

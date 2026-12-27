@@ -1,5 +1,7 @@
 # Camino a la primera versión estable
 
+[English](status.md) · **Español**
+
 **1.0.0-rc2 · En desarrollo · 80 % estimado**
 
 El objetivo es que otra persona pueda instalar Aetheris en Arch, usarlo a diario y recuperar su sesión si una actualización sale mal. El escritorio ya se usa a diario en el equipo de desarrollo. Repetir esa experiencia en un equipo distinto es la parte que aún requiere más trabajo.
