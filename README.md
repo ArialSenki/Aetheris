@@ -7,8 +7,8 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a></p>
 
 > [!IMPORTANT]
-> **Work in progress · 1.0.0-rc2 · Estimated 80% of the way to the first stable release.**
-> Installation still requires an existing Caelestia profile. The desktop currently uses Spanish, and testing on other hardware is still underway. [See the roadmap and how we estimate progress](docs/status.md).
+> **1.0.0-rc2 · Source preview**
+> I recommend reviewing the code or trying it in a disposable account. You'll need an existing Caelestia profile with a Lua-based Hyprland configuration. The desktop is in Spanish. Migration, backups and recovery still have known issues, so keep your everyday profile separate. [Roadmap](docs/status.md)
 
 Aetheris started with two screens. I wanted a game running full screen on one and a browser and a conversation side by side on the other. When I switched back, I wanted to find every window exactly where I’d left it.
 
@@ -28,7 +28,7 @@ Aetheris brings the [Caelestia](https://github.com/caelestia-dots/caelestia) she
 
 You can build the shell while your current desktop is running. Installing a profile requires a compatible Caelestia setup with a Lua-based Hyprland configuration. On a fresh Arch installation, read the [requirements and limitations](docs/development.md) first.
 
-From the root of a Git checkout, run these commands as a regular user in a Wayland session.
+Clone the repository with Git. The automatic source archives on GitHub lack the Git metadata the build needs. From the root of your checkout, run these commands as a regular user in a Wayland session.
 
 ```bash
 ./compilar

@@ -7,8 +7,8 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.es.md">Español</a></p>
 
 > [!IMPORTANT]
-> **Proyecto en desarrollo · 1.0.0-rc2 · Avance estimado del 80 % hacia la primera versión estable.**
-> Aetheris aún no está terminado. La instalación depende de un perfil previo de Caelestia y falta probarlo en más equipos. [Qué funciona, qué falta y cómo calculamos el avance](docs/estado.md).
+> **1.0.0-rc2 · Vista previa del código fuente**
+> Te recomiendo revisar el código o probarlo en una cuenta desechable. Necesitas un perfil previo de Caelestia con Hyprland configurado en Lua. El escritorio está en español. La migración, las copias de seguridad y la restauración aún tienen fallos, así que mantén tu perfil habitual aparte. [Qué funciona y qué falta](docs/estado.md)
 
 Aetheris empezó con dos pantallas. En una quería tener el juego a pantalla completa. En la otra, un navegador y una conversación. Al cambiar de ventana esperaba encontrar cada cosa donde la había dejado, hasta el último píxel.
 
@@ -30,7 +30,7 @@ Esta es una **versión independiente modificada por ArialSenki el 27 de diciembr
 
 Puedes compilar la interfaz sin cambiar de sesión. Para instalar el perfil todavía necesitas una configuración compatible de Caelestia con Hyprland en Lua. Si partes de una instalación limpia de Arch, empieza por los [requisitos y límites](docs/desarrollo.md).
 
-Desde la raíz de una copia de Git, como usuario normal y en una sesión Wayland, ejecuta
+Clona el repositorio con Git. Los archivos que genera GitHub automáticamente carecen de los metadatos de Git necesarios para compilar. Desde la raíz de tu copia, como usuario normal y en una sesión Wayland, ejecuta
 
 ```bash
 ./compilar
